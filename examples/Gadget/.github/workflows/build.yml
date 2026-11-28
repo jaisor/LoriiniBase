@@ -1,0 +1,45 @@
+name: PlatformIO CI
+
+# The gadget's build. Inert while this folder is examples/Gadget inside Loriini Base (GitHub only
+# runs workflows at a repository's root); it runs once the gadget is a repository of its own.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          key: ${{ runner.os }}-pio
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio intelhex
+      # Only with ElegantOTA Pro in lib_deps (a private repository): PlatformIO's git clone of it goes
+      # through a token with read access to it, in the repository secret ELEGANTOTA_PRO_TOKEN. Remove
+      # this step when using the free ElegantOTA or none.
+      - name: Allow access to ElegantOTA Pro
+        env:
+          ELEGANTOTA_PRO_TOKEN: ${{ secrets.ELEGANTOTA_PRO_TOKEN }}
+        run: |
+          if [ -z "$ELEGANTOTA_PRO_TOKEN" ]; then
+            echo "::error::Secret ELEGANTOTA_PRO_TOKEN is not set (or not available to this run, e.g. a pull request from a fork)"
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${ELEGANTOTA_PRO_TOKEN}@github.com/softt-io/ElegantOTA-Pro".insteadOf "https://github.com/softt-io/ElegantOTA-Pro"
+      - name: Build
+        run: pio run
+      - name: Upload BIN Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.ref_name }}.bin
+          path: .pio/build/waveshare_s3_lcd169/firmware.bin
+          if-no-files-found: error
