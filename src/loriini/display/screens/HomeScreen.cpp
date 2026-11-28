@@ -138,12 +138,15 @@ void CHomeScreen::drawCard(Arduino_GFX &gfx, uint8_t page, int16_t dx) {
 }
 
 void CHomeScreen::draw(Arduino_GFX &gfx) {
-  UI_drawStatusBar(gfx, device);
-
   if (opened) {
+    if (!pages[index]->isFullScreen()) {
+      UI_drawStatusBar(gfx, device);
+    }
     pages[index]->drawContent(gfx);
     return;
   }
+
+  UI_drawStatusBar(gfx, device);
 
   if (sliding) {
     // Ease out: fast start, settles into place

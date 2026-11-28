@@ -29,6 +29,7 @@ LoriiniBase/
   scripts/loriini_version.py   build script: firmware version, finds the gadget's loriini_config.h
   examples/Gadget/          a complete gadget, and the starting point for new ones
   examples/Minimal/         the plain base: Loriini.begin() / Loriini.loop(), nothing added
+  examples/Life/            Conway's Game of Life, a full-screen page (one cell per pixel)
   platformio.ini            for working on the library: builds examples/Gadget from the repository root
 ```
 
@@ -80,7 +81,7 @@ Keep the registering quick: on battery the board only stays on once the power la
 |---|---|
 | Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on SDA 11 / SCL 10 included), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printStatusHtml()` (status page), `statusJson()` (`/api`) |
 | Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset) and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
-| Carousel pages | A `CPage` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPage()`; they come before Clock, Settings and Help, and the first is home. Pages follow the button convention in Page.h (the Help page explains it); there are no titles or button hints on screen. |
+| Carousel pages | A `CPage` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPage()`; they come before Clock, Settings and Help, and the first is home. Pages follow the button convention in Page.h (the Help page explains it); there are no titles or button hints on screen. Opened, a page draws under the status bar, or over the whole screen if `isFullScreen()`; `wantsDoubleTap()` gets it double taps (taps then wait out the double tap window). |
 | Help | A static `help_section_t` ([HelpPage.h](src/loriini/display/pages/HelpPage.h)) with `Loriini.addHelpSection()`; shown after "Pages" and "Inside a page" |
 | Full screens | A `CScreen` ([Screen.h](src/loriini/display/Screen.h)) with `Loriini.device().getDisplay()->addScreen()`, shown with `show(id)`, or tied to a device state with `setScreenForState()` |
 | Redraws | `device.dataChanged()` when data on screen changes; screens redraw when the device revision moves |
@@ -130,11 +131,20 @@ and the template's own) clone it with a token from the repository secret `ELEGAN
 access token of an account that can read `softt-io/ElegantOTA-Pro`. Builds without the secret, including pull
 requests from forks, fail at that step. examples/Minimal uses the free ElegantOTA and builds without it.
 
+## The Life example
+
+[examples/Life](examples/Life) runs Conway's Game of Life with one cell per pixel over the whole 240x280 screen
+(the edges wrap around). A cell's color follows an HSV gradient over its age, and the gradient drifts in hue as
+the generations pass. It's the home page: the card shows the middle of the board running; open it (BOOT hold or
+double tap) to watch it full screen, then double tap or double click BOOT for a new game, and double click PWR
+or hold the screen to go back. Speed, density and "restart when settled" are on the Device web page. It uses
+the free ElegantOTA, so it builds without access to ElegantOTA Pro.
+
 ## Working on the base
 
 - `pio run` at the repository root builds examples/Gadget against the library in this checkout
   (`symlink://.`), so the IDE's buttons work from the root. Each example also builds on its own:
-  `pio run -d examples/Gadget`, `pio run -d examples/Minimal`. The CI builds both, and examples/Minimal with
+  `pio run -d examples/Gadget`, `pio run -d examples/Life`. The CI builds them all, and examples/Minimal with
   WiFi, the screen, touch and buzzer turned off (`PLATFORMIO_BUILD_FLAGS="-D LORIINI_NO_WIFI"`).
 - A gadget can build against a local copy with `symlink://../LoriiniBase` in its `lib_deps`.
 - Releasing: bump `version` in [library.json](library.json), tag it (`v1.0.1`), and bump the tag in the gadgets'

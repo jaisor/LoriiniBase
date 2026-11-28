@@ -22,6 +22,9 @@ jobs:
           - name: minimal
             example: Minimal    # Free ElegantOTA
             artifact: true
+          - name: life
+            example: Life       # Conway's Game of Life, free ElegantOTA
+            artifact: true
           - name: no-wifi
             example: Minimal
             flags: -D LORIINI_NO_WIFI

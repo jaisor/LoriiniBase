@@ -31,7 +31,8 @@ inline bool PAGE_isHome(ButtonId id, ButtonEvent event) { return id == ButtonId:
 //   BOOT double = cancel: drop the edit (and go up)
 //   PWR long    = home, handled by the home screen (closes the page)
 // Touch: the home screen keeps the long press (closes the page); the rest comes to onTouch(), with
-// taps reported on lift (no double tap) so on-screen buttons can be tapped quickly.
+// taps reported on lift (no double tap, unless the page wantsDoubleTap()) so on-screen buttons can be
+// tapped quickly.
 //
 // Adding a page: subclass this, add it in CHomeScreen's constructor and describe it on the Help page.
 class CPage {
@@ -49,11 +50,16 @@ public:
   // Opened
   virtual void onOpen() {}
   virtual void onClose() {}
-  // Content between UI_BODY_TOP and UI_BODY_BOTTOM; the status bar is drawn above it
+  // Content between UI_BODY_TOP and UI_BODY_BOTTOM; the status bar is drawn above it. A full-screen
+  // page (isFullScreen()) gets the whole screen instead, without the status bar.
   virtual void drawContent(Arduino_GFX &gfx) = 0;
+  virtual bool isFullScreen() const { return false; }
   virtual PageAction onButton(ButtonId id, ButtonEvent event) = 0;
   #ifdef LORIINI_TOUCH
   virtual PageAction onTouch(TouchEvent event, int16_t x, int16_t y) { return PageAction::NONE; }
+  // True to get DOUBLE_TAP while opened. Taps then wait out the double tap window (350ms) before
+  // they're reported, so leave it off for pages with on-screen buttons.
+  virtual bool wantsDoubleTap() const { return false; }
   #endif
 
   // Polled while opened or showing as the card; return true to redraw (animations, live values)

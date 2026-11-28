@@ -27,7 +27,8 @@ public:
   bool onButton(ButtonId id, ButtonEvent event) override;
   #ifdef LORIINI_TOUCH
   bool onTouch(TouchEvent event, int16_t x, int16_t y) override;
-  bool wantsDoubleTap() const override { return !opened; }   // Double tap opens; pages get quick taps
+  // Double tap opens; opened pages get quick taps unless they ask for double taps
+  bool wantsDoubleTap() const override { return !opened || pages[index]->wantsDoubleTap(); }
   #endif
 
 private:
