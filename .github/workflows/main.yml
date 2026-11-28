@@ -60,10 +60,13 @@ jobs:
         env:
           PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
         run: pio run -d examples/${{ matrix.example }}
+      - name: Artifact name
+        if: matrix.artifact
+        run: echo "REF_SLUG=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"   # Branch names may have slashes
       - name: Upload BIN Artifacts
         if: matrix.artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ github.ref_name }}-${{ matrix.name }}.bin
+          name: firmware-${{ env.REF_SLUG }}-${{ matrix.name }}.bin
           path: examples/${{ matrix.example }}/.pio/build/waveshare_s3_lcd169/firmware.bin
           if-no-files-found: error

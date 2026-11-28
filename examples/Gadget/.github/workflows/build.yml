@@ -37,9 +37,11 @@ jobs:
           git config --global url."https://x-access-token:${ELEGANTOTA_PRO_TOKEN}@github.com/softt-io/ElegantOTA-Pro".insteadOf "https://github.com/softt-io/ElegantOTA-Pro"
       - name: Build
         run: pio run
+      - name: Artifact name
+        run: echo "REF_SLUG=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"   # Branch names may have slashes
       - name: Upload BIN Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ github.ref_name }}.bin
+          name: firmware-${{ env.REF_SLUG }}.bin
           path: .pio/build/waveshare_s3_lcd169/firmware.bin
           if-no-files-found: error
