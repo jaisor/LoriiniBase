@@ -6,35 +6,160 @@
   Photo: ClickerHappy, via <a href="https://lafeber.com/pet-birds/">Lafeber</a>.</sub>
 </p>
 
-The shared firmware base of the **Loriini family of gadgets**: ESP32-S3 firmware (PlatformIO + Arduino) for the
-[Waveshare ESP32-S3-Touch-LCD-1.69](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69). It brings the board up and
-gives a gadget everything except what makes it that gadget:
+The shared firmware base of the **Loriini family of gadgets**: a PlatformIO library (Arduino-ESP32 core 3.x)
+for the [Waveshare ESP32-S3-Touch-LCD-1.69](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69). It brings the
+board up and gives a gadget everything except what makes it that gadget:
 
 - power latch and power off, battery level, both buttons (click / double click / long press) and button sounds
 - the 240x280 LCD with a state-driven UI: boot screen, WiFi setup screen, a status bar over a carousel of pages
   (Clock, Settings, Help), touch gestures, screen saver
 - WiFi with a setup access point, NTP time with time zones, a configuration web UI and JSON API, OTA updates
-- settings stored in EEPROM, config export / import, factory reset
+- settings stored in NVS, with their web form, config export / import and factory reset
 
-New gadgets start as a copy of this repository and add their own pages, hardware and settings. The WiFi manager,
-web pages and configuration storage follow [ESP_LED_Controller](https://github.com/jaisor/ESP_LED_Controller).
+A gadget is its own PlatformIO project that lists this library in `lib_deps` and adds its pages, hardware and
+settings through the library's API, without copying or editing the base. Fixes to the base reach every gadget
+by bumping the version it pins. The WiFi manager, web pages and configuration follow
+[ESP_LED_Controller](https://github.com/jaisor/ESP_LED_Controller).
 
-## Build and flash
-
-```bash
-pio run                      # build (env waveshare_s3_lcd169)
-pio run -t upload            # flash over USB
-pio device monitor           # serial log over the native USB port
+```
+LoriiniBase/
+  library.json              the library: name, version, dependencies, build script
+  src/Loriini.h             the one include a gadget needs
+  src/loriini/              the base's code
+  scripts/loriini_version.py   build script: firmware version, finds the gadget's loriini_config.h
+  examples/Gadget/          a complete gadget, and the starting point for new ones
+  examples/Minimal/         the plain base: Loriini.begin() / Loriini.loop(), nothing added
+  examples/Life/            Conway's Game of Life, a full-screen page (one cell per pixel)
+  platformio.ini            for working on the library: builds examples/Gadget from the repository root
 ```
 
-If the board doesn't show up as a serial port, hold **BOOT**, press **RST**, release BOOT, and upload again.
+## Starting a gadget
+
+[examples/Gadget](examples/Gadget) is the template: a module that samples data, a page that shows it with a
+graph, a setting, a Help section, a status page section, an `/api` field and a web route of its own.
+
+1. Copy `examples/Gadget` into a new repository, e.g. with
+   `npx degit jaisor/LoriiniBase/examples/Gadget my-gadget`, or by copying the folder.
+2. In its `platformio.ini`, point `lib_deps` at a release of the base instead of the local checkout:
+
+   ```ini
+   lib_deps =
+     https://github.com/jaisor/LoriiniBase.git#v1.0.0
+   ```
+
+   While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
+3. In `include/loriini_config.h`, set `LORIINI_DEVICE_NAME` (also the setup access point's name) and
+   `LORIINI_SETTINGS_NAMESPACE` (so a board flashed with another gadget doesn't read its settings).
+4. Replace the example module and page with the gadget's own, and its Help section.
+5. `pio run -t upload`, `pio device monitor`.
+
+## Building on the base
+
+Everything comes from one include, `#include <Loriini.h>`, and the global `Loriini`. A gadget registers what it
+adds in `setup()`, then starts the base:
+
+```cpp
+#include <Loriini.h>
+
+void setup() {
+  CSensors *sensors = new CSensors();
+  Loriini.addModule(sensors);                                   // hardware / logic, and its settings
+  Loriini.addPage(new CSensorPage(Loriini.device(), *sensors));  // carousel page, first = home
+  Loriini.addHelpSection(&SENSOR_HELP);                          // Help page section
+  Loriini.begin();
+}
+
+void loop() {
+  Loriini.loop();
+}
+```
+
+Keep the registering quick: on battery the board only stays on once the power latch is set, which
+`Loriini.device()` and `Loriini.begin()` do first.
+
+| To add | Use |
+|---|---|
+| Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on SDA 11 / SCL 10 included), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printStatusHtml()` (status page), `statusJson()` (`/api`) |
+| Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset) and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
+| Carousel pages | A `CPage` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPage()`; they come before Clock, Settings and Help, and the first is home. Pages follow the button convention in Page.h (the Help page explains it); there are no titles or button hints on screen. Opened, a page draws under the status bar, or over the whole screen if `isFullScreen()`; `wantsDoubleTap()` gets it double taps (taps then wait out the double tap window). |
+| Help | A static `help_section_t` ([HelpPage.h](src/loriini/display/pages/HelpPage.h)) with `Loriini.addHelpSection()`; shown after "Pages" and "Inside a page" |
+| Full screens | A `CScreen` ([Screen.h](src/loriini/display/Screen.h)) with `Loriini.device().getDisplay()->addScreen()`, shown with `show(id)`, or tied to a device state with `setScreenForState()` |
+| Redraws | `device.dataChanged()` when data on screen changes; screens redraw when the device revision moves |
+| Sounds, messages | `device.playSound()`, `device.playNotes(notes, count)`, `device.showMessage("Saved")` |
+
+Drawing helpers (palette, fonts, status bar, values with units, graphs, level bars, `<` `>` buttons) are in
+[UI.h](src/loriini/display/UI.h). [CLAUDE.md](CLAUDE.md) has the details and the rules (what may run on the web
+server's task, the fonts' character set, the rounded corners).
+
+### Compile-time options
+
+In the gadget's `include/loriini_config.h`; the library's build script puts that directory on the library's
+include path, so the base is compiled with the same options. All optional.
+
+| Option | Default | |
+|---|---|---|
+| `LORIINI_DEVICE_NAME` | `"Loriini"` | Name until changed on the Device page; setup AP `<name>_<chip id>` |
+| `LORIINI_SETTINGS_NAMESPACE` | `"loriini"` | NVS namespace of all settings, at most 15 characters |
+| `LORIINI_AP_PASSWORD` | `"password123"` | Setup access point password |
+| `LORIINI_NO_WIFI`, `LORIINI_NO_SCREEN`, `LORIINI_NO_TOUCH`, `LORIINI_NO_BUZZER`, `LORIINI_NO_WEB_LOGGING` | | Leave a base feature out |
+| `LORIINI_NO_CLOCK_PAGE` | | Leave the Clock page out of the carousel |
+| `LORIINI_LOG_LEVEL` | `LOG_LEVEL_VERBOSE` | Serial log level; `-D DISABLE_LOGGING` as a build flag turns logging off |
+
+### Version
+
+The firmware version is the `SEMVER` environment variable at build time (CI sets it for releases), or
+`dev.<timestamp>`. It shows on the boot screen, Settings > About, the web pages and `/api`, next to the base's
+version from `library.json`.
+
+## OTA updates (ElegantOTA)
+
+The `/update` page uses whichever ElegantOTA the gadget lists in `lib_deps`, or is left out when it lists
+neither: the base checks for the headers at compile time, so switching needs no code change.
+
+```ini
+lib_deps =
+  https://github.com/jaisor/LoriiniBase.git#v1.0.0
+  https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
+  ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
+build_flags =
+  -D ELEGANTOTA_USE_ASYNC_WEBSERVER=1                  ; either version, with the async web server
+```
+
+[ElegantOTA Pro](https://elegantota.pro) comes from a private Git repository, so its build fails at dependency
+install without access to it. The GitHub Actions builds ([.github/workflows/main.yml](.github/workflows/main.yml),
+and the template's own) clone it with a token from the repository secret `ELEGANTOTA_PRO_TOKEN`. The `softt-io`
+organization blocks classic personal access tokens ("Personal access tokens (classic) are forbidden from accessing
+this repository"), and a fine-grained one can only be made by a member of `softt-io`; an account that was given
+access to just that repository can't make either. **The `gadget` CI job fails at that clone for now** (open:
+fall back to the free ElegantOTA in CI, or another credential). Builds without the secret, including pull requests
+from forks, fail at that step too. Local builds clone it with your own Git sign-in. examples/Minimal and
+examples/Life use the free ElegantOTA and build without it.
+
+## The Life example
+
+[examples/Life](examples/Life) runs Conway's Game of Life with one cell per pixel over the whole 240x280 screen
+(the edges wrap around). A cell's color follows an HSV gradient over its age, and the gradient drifts in hue as
+the generations pass. It's the home page: the card shows the middle of the board running; open it (BOOT hold or
+double tap) to watch it full screen, then double tap or double click BOOT for a new game, and double click PWR
+or hold the screen to go back. Speed, density and "restart when settled" are on the Device web page. It uses
+the free ElegantOTA, so it builds without access to ElegantOTA Pro.
+
+## Working on the base
+
+- `pio run` at the repository root builds examples/Gadget against the library in this checkout
+  (`symlink://.`), so the IDE's buttons work from the root. Each example also builds on its own:
+  `pio run -d examples/Gadget`, `pio run -d examples/Life`. The CI builds them all, and examples/Minimal with
+  WiFi, the screen, touch and buzzer turned off (`PLATFORMIO_BUILD_FLAGS="-D LORIINI_NO_WIFI"`).
+- A gadget can build against a local copy with `symlink://../LoriiniBase` in its `lib_deps`.
+- Releasing: bump `version` in [library.json](library.json), tag it (`v1.0.1`), and bump the tag in the gadgets'
+  `lib_deps`. Breaking changes to the API or the settings keys go in a new major version.
 
 ## First boot
 
 With no network configured the device starts an access point and shows it on screen:
 
-- SSID `LoriiniBase_<chip id>`, password `password123`
-- open <http://192.168.4.1>, go to ⚙️ → **WiFi** and enter your network
+- SSID `<device name>_<chip id>` (`Loriini_...` by default), password `password123`
+- open <http://192.168.4.1>, go to ⚙️ → **WiFi** and enter your network (leave the password empty for an open one)
 
 After it joins your network the screen shows the IP address of the web UI. If the network can't be found it falls
 back to the access point, and from there retries the network every minute while nobody is connected.
@@ -43,40 +168,18 @@ back to the access point, and from there retries the network every minute while 
 
 | Route | |
 |---|---|
-| `/` | Status: network, time, battery, memory |
+| `/` | Status: network, time, battery, memory, and the gadget's modules |
 | `/wifi` | Network and transmit power (saves and reboots) |
-| `/device` | Name, timezone, screen brightness, screen saver, button sounds volume (applied live), config export/import, reboot, factory reset |
-| `/update` | OTA firmware update (ElegantOTA) |
-| `/api` | Status JSON |
-| `/config` | `GET` settings JSON (no WiFi password), `POST` JSON to import (saves and reboots) |
+| `/device` | Every setting, base and gadget, in fieldsets (applied live); config export / import, reboot, factory reset |
+| `/update` | OTA firmware update (ElegantOTA, when the gadget includes it) |
+| `/api` | Status JSON, with the modules' fields |
+| `/config` | `GET` settings JSON (no WiFi password), `POST` JSON to import (all or nothing, saves and reboots) |
 | `/log` | Recent log lines (reading clears them) |
-
-## OTA updates (ElegantOTA Pro)
-
-The `/update` page uses [ElegantOTA Pro](https://elegantota.pro), the paid version of ElegantOTA. PlatformIO
-fetches it from a private Git repository (`softt-io/ElegantOTA-Pro`), so the build fails at dependency install
-without access to it. To build with the free [ElegantOTA](https://github.com/ayushsharma82/ElegantOTA) instead:
-
-1. In [platformio.ini](platformio.ini), under `lib_deps`, comment out the Pro line and uncomment the free one:
-
-   ```ini
-   ; https://github.com/softt-io/ElegantOTA-Pro.git
-   ayushsharma82/ElegantOTA@^3.1.7
-   ```
-
-2. In [src/wifi/WifiManager.cpp](src/wifi/WifiManager.cpp), change `#include <ElegantOTAPro.h>` to
-   `#include <ElegantOTA.h>`.
-
-The GitHub Actions build ([.github/workflows/main.yml](.github/workflows/main.yml)) clones the Pro repository with a
-token from the repository secret `ELEGANTOTA_PRO_TOKEN`: a personal access token of an account that can read
-`softt-io/ElegantOTA-Pro`. Builds without the secret, including pull requests from forks, fail at that step.
-
-The firmware only uses the API both versions share (`begin`, `onStart`, `onEnd`, `loop`), and
-`ELEGANTOTA_USE_ASYNC_WEBSERVER=1` in `build_flags` applies to both, so nothing else needs to change.
 
 ## Factory reset
 
-Power-cycle the board 3 times, each within 2 seconds of booting, or use **Factory reset** on the Device page.
+Power-cycle the board 3 times, each within 2 seconds of booting, or use **Factory reset** on the Device page. It
+erases every setting in the gadget's NVS namespace.
 
 ## On-device UI
 
@@ -97,15 +200,15 @@ titles or button labels; the controls are the same everywhere, and the **Help** 
 | Tap **<** / **>** | | | decrease / increase |
 | Long press on the screen | | back to the pages | back to the pages, without saving |
 
-Home is the first page. Values (brightness, screen saver, sound) apply as they change, so you see or hear them,
-but only a BOOT hold keeps them; going up, home or cancelling puts the old value back.
+Home is the first page: the gadget's first, or Clock. Values (brightness, screen saver, sound) apply as they
+change, so you see or hear them, but only a BOOT hold keeps them; going up, home or cancelling puts the old value
+back.
 
 - **Clock** - the time and date (once NTP has answered) and the device name; opened, the time with seconds.
-  This is the placeholder for a gadget's own pages.
 - **Settings** - WiFi (details; a BOOT hold forgets the network and restarts in setup mode), screen brightness,
   screen saver, button sounds volume, About. The values have on-screen **<** and **>** buttons to tap besides the
   PWR / BOOT clicks.
-- **Help** - buttons and gestures, Settings, screen saver, power, web setup
+- **Help** - buttons and gestures, the gadget's sections, Settings, screen saver, power, web setup
 
 In setup mode the screen shows how to join the device's WiFi; hold **BOOT** or **PWR**, or double tap, to go to the
 pages instead.
@@ -128,15 +231,9 @@ while it resets enters download mode.
 On battery, press **PWR** to switch on; the firmware latches power on at boot and ignores that first press. Hold
 **PWR** for 3 seconds to switch off (on USB power the board keeps running); on the way it goes home at 0.7s.
 
-## Building a gadget on it
+## Upgrading from the copy-the-repository base
 
-1. Copy the repository and rename it: `DEVICE_NAME` in [src/Configuration.h](src/Configuration.h) (also the setup
-   access point's name), `name` / `description` in [platformio.ini](platformio.ini), and the configuration marker
-   (`"lbase1"` in [src/Configuration.cpp](src/Configuration.cpp)) so the gadget doesn't read another one's settings.
-2. Add pages: subclass `CPage` ([src/display/pages/Page.h](src/display/pages/Page.h)), add them in `CHomeScreen`'s
-   constructor ([src/display/screens/HomeScreen.cpp](src/display/screens/HomeScreen.cpp)) and raise
-   `HOME_MAX_PAGES`. The first page is home. Describe new controls on the Help page.
-3. Add hardware behind a feature flag in `Configuration.h`, owned by `CDevice`. The I2C bus (SDA GPIO 11, SCL GPIO 10,
-   also on the extension header) is already started for the touch panel.
-4. Add settings at the end of `configuration_t`, after `_loaded`, in a block with its own marker (see
-   [CLAUDE.md](CLAUDE.md)), and expose them on the Device page and in `/config`.
+Before 1.0.0 the base was a project to copy, and stored its settings as a raw struct in EEPROM. Settings now
+live in NVS, one key each, so a board upgraded to a library-based build starts from the defaults once (WiFi setup
+mode included). The `/config` JSON keeps its key names, so an export from the old firmware imports into the new
+one (`daylightOffset_sec` is no longer used and is ignored).

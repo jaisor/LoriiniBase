@@ -1,15 +1,39 @@
 name: PlatformIO CI
 
+# Builds the library the way gadgets use it: through the examples' own platformio.ini (which pull the
+# library in from this checkout with symlink://../..), plus the plain base with features turned off.
+
 on:
   push:
   pull_request:
 
 jobs:
   build:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        environment: [waveshare_s3_lcd169]
+        include:
+          - name: gadget
+            example: Gadget
+            ota_pro: true       # ElegantOTA Pro, needs the ELEGANTOTA_PRO_TOKEN secret
+            artifact: true
+          - name: minimal
+            example: Minimal    # Free ElegantOTA
+            artifact: true
+          - name: life
+            example: Life       # Conway's Game of Life, free ElegantOTA
+            artifact: true
+          - name: no-wifi
+            example: Minimal
+            flags: -D LORIINI_NO_WIFI
+          - name: no-screen
+            example: Minimal
+            flags: -D LORIINI_NO_SCREEN
+          - name: no-touch-no-buzzer
+            example: Minimal
+            flags: -D LORIINI_NO_TOUCH -D LORIINI_NO_BUZZER
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -17,15 +41,17 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.platformio/.cache
-          key: ${{ runner.os }}-pio
+          key: ${{ runner.os }}-pio-${{ matrix.name }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio intelhex
       # ElegantOTA Pro is a private repository: PlatformIO's git clone of it goes through a token
-      # with read access to it (repository secret ELEGANTOTA_PRO_TOKEN, see README)
+      # with read access to it (repository secret ELEGANTOTA_PRO_TOKEN). softt-io blocks classic tokens,
+      # so this job fails for now - see README, OTA updates
       - name: Allow access to ElegantOTA Pro
+        if: matrix.ota_pro
         env:
           ELEGANTOTA_PRO_TOKEN: ${{ secrets.ELEGANTOTA_PRO_TOKEN }}
         run: |
@@ -34,11 +60,17 @@ jobs:
             exit 1
           fi
           git config --global url."https://x-access-token:${ELEGANTOTA_PRO_TOKEN}@github.com/softt-io/ElegantOTA-Pro".insteadOf "https://github.com/softt-io/ElegantOTA-Pro"
-      - name: Build PlatformIO Project
-        run: pio run -e ${{ matrix.environment }}
+      - name: Build examples/${{ matrix.example }} ${{ matrix.flags }}
+        env:
+          PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
+        run: pio run -d examples/${{ matrix.example }}
+      - name: Artifact name
+        if: matrix.artifact
+        run: echo "REF_SLUG=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"   # Branch names may have slashes
       - name: Upload BIN Artifacts
+        if: matrix.artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ github.ref_name }}-${{ matrix.environment }}.bin
-          path: .pio/build/${{ matrix.environment }}/firmware.bin
+          name: firmware-${{ env.REF_SLUG }}-${{ matrix.name }}.bin
+          path: examples/${{ matrix.example }}/.pio/build/waveshare_s3_lcd169/firmware.bin
           if-no-files-found: error

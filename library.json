@@ -1,0 +1,35 @@
+{
+  "name": "LoriiniBase",
+  "version": "1.0.0",
+  "description": "Common firmware of the Loriini family of gadgets for the Waveshare ESP32-S3-Touch-LCD-1.69: power, buttons, touch, buzzer, battery, a state-driven LCD UI with a page carousel, WiFi with a setup access point, a configuration web UI and JSON API, settings in NVS, OTA updates",
+  "keywords": "esp32-s3, waveshare, st7789, cst816, lcd, touch, wifi, web, ota, gadget",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jaisor/LoriiniBase.git"
+  },
+  "authors": [
+    {
+      "name": "Jordan Marinov",
+      "url": "https://github.com/jaisor",
+      "maintainer": true
+    }
+  ],
+  "license": "Apache-2.0",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "headers": "Loriini.h",
+  "dependencies": [
+    { "owner": "esp32async", "name": "AsyncTCP", "version": "^3.5.0" },
+    { "owner": "esp32async", "name": "ESPAsyncWebServer", "version": "^3.12.1" },
+    { "owner": "jsc", "name": "ArduinoLog", "version": "^1.2.1" },
+    { "owner": "bblanchon", "name": "ArduinoJson", "version": "^7.4.3" },
+    { "owner": "bblanchon", "name": "StreamUtils", "version": "^1.9.2" },
+    { "owner": "moononournation", "name": "GFX Library for Arduino", "version": "^1.6.5" }
+  ],
+  "build": {
+    "extraScript": "scripts/loriini_version.py"
+  },
+  "export": {
+    "exclude": [".github", ".pio", ".vscode", "docs"]
+  }
+}

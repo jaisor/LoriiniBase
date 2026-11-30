@@ -1,0 +1,37 @@
+# Library build script (library.json "build.extraScript"), run in the library's build environment on
+# every build of a gadget:
+# - writes loriini_version.h into the build directory: the gadget's firmware version (the SEMVER
+#   environment variable, else dev.<timestamp>) and this library's version (from library.json)
+# - puts the gadget's include/ directory on the library's include path, so the library sees the
+#   gadget's loriini_config.h (PlatformIO doesn't share a project's include/ with its libraries)
+Import("env")
+
+import datetime
+import json
+import os
+import time
+
+semver = os.environ.get("SEMVER", "").strip()
+version = semver if semver else "dev.%d" % int(time.time())
+
+base_version = "unknown"
+try:
+    # The script runs with the library's directory as the working directory
+    for candidate in (os.getcwd(), os.path.dirname(os.getcwd())):
+        library_json = os.path.join(candidate, "library.json")
+        if os.path.isfile(library_json):
+            with open(library_json, encoding="utf-8") as f:
+                base_version = json.load(f).get("version", base_version)
+            break
+except (OSError, ValueError):
+    pass
+
+gen_dir = os.path.join(env.subst("$BUILD_DIR"), "loriini_generated")
+os.makedirs(gen_dir, exist_ok=True)
+with open(os.path.join(gen_dir, "loriini_version.h"), "w", encoding="utf-8") as f:
+    f.write('#pragma once\n')
+    f.write('#define LORIINI_VERSION "%s - %s"\n' % (version, datetime.datetime.now()))
+    f.write('#define LORIINI_VERSION_SHORT "%s"\n' % version)
+    f.write('#define LORIINI_BASE_VERSION "%s"\n' % base_version)
+
+env.Append(CPPPATH=[gen_dir, env.subst("$PROJECT_INCLUDE_DIR")])
