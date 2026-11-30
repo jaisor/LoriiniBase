@@ -48,7 +48,8 @@ jobs:
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio intelhex
       # ElegantOTA Pro is a private repository: PlatformIO's git clone of it goes through a token
-      # with read access to it (repository secret ELEGANTOTA_PRO_TOKEN, see README)
+      # with read access to it (repository secret ELEGANTOTA_PRO_TOKEN). softt-io blocks classic tokens,
+      # so this job fails for now - see README, OTA updates
       - name: Allow access to ElegantOTA Pro
         if: matrix.ota_pro
         env:

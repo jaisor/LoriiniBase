@@ -24,8 +24,9 @@ jobs:
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio intelhex
       # Only with ElegantOTA Pro in lib_deps (a private repository): PlatformIO's git clone of it goes
-      # through a token with read access to it, in the repository secret ELEGANTOTA_PRO_TOKEN. Remove
-      # this step when using the free ElegantOTA or none.
+      # through a token with read access to it, in the repository secret ELEGANTOTA_PRO_TOKEN (softt-io
+      # blocks classic tokens; see Loriini Base's README, OTA updates). Remove this step when using the
+      # free ElegantOTA or none.
       - name: Allow access to ElegantOTA Pro
         env:
           ELEGANTOTA_PRO_TOKEN: ${{ secrets.ELEGANTOTA_PRO_TOKEN }}

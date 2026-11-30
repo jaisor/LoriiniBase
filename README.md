@@ -127,9 +127,13 @@ build_flags =
 
 [ElegantOTA Pro](https://elegantota.pro) comes from a private Git repository, so its build fails at dependency
 install without access to it. The GitHub Actions builds ([.github/workflows/main.yml](.github/workflows/main.yml),
-and the template's own) clone it with a token from the repository secret `ELEGANTOTA_PRO_TOKEN`: a personal
-access token of an account that can read `softt-io/ElegantOTA-Pro`. Builds without the secret, including pull
-requests from forks, fail at that step. examples/Minimal uses the free ElegantOTA and builds without it.
+and the template's own) clone it with a token from the repository secret `ELEGANTOTA_PRO_TOKEN`. The `softt-io`
+organization blocks classic personal access tokens ("Personal access tokens (classic) are forbidden from accessing
+this repository"), and a fine-grained one can only be made by a member of `softt-io`; an account that was given
+access to just that repository can't make either. **The `gadget` CI job fails at that clone for now** (open:
+fall back to the free ElegantOTA in CI, or another credential). Builds without the secret, including pull requests
+from forks, fail at that step too. Local builds clone it with your own Git sign-in. examples/Minimal and
+examples/Life use the free ElegantOTA and build without it.
 
 ## The Life example
 
