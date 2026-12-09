@@ -8,6 +8,13 @@
 #include "loriini/Module.h"
 #include "loriini/App.h"
 
+#ifdef LORIINI_WIFI
+  #include "loriini/wifi/WifiManager.h"   // WEB_sendStatic(), for a module's routes
+#endif
+#ifdef LORIINI_MQTT
+  #include "loriini/wifi/Mqtt.h"          // CMqtt, for a module's MQTT hooks
+#endif
+
 #ifdef LORIINI_SCREEN
   #include "loriini/display/Display.h"
   #include "loriini/display/Screen.h"

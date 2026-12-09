@@ -1,5 +1,9 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include "loriini/display/Screen.h"
 
 // Network status: connecting / setup access point / connected with the web server address / offline.
@@ -25,3 +29,5 @@ private:
   bool isAnimating() const;
   void drawWifiIcon(Arduino_GFX &gfx, int16_t cx, int16_t cy, uint8_t lit, uint16_t color);
 };
+
+#endif

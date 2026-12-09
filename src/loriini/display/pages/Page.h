@@ -1,5 +1,10 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
+#include <vector>
 #include <Arduino_GFX_Library.h>
 #include "loriini/Button.h"
 #include "loriini/Touch.h"
@@ -34,7 +39,8 @@ inline bool PAGE_isHome(ButtonId id, ButtonEvent event) { return id == ButtonId:
 // taps reported on lift (no double tap, unless the page wantsDoubleTap()) so on-screen buttons can be
 // tapped quickly.
 //
-// Adding a page: subclass this, add it in CHomeScreen's constructor and describe it on the Help page.
+// Adding a page: subclass this, add it with Loriini.addPage() (or from a CPageGroup) and describe it on
+// the Help page (Loriini.addHelpSection()).
 class CPage {
 
 public:
@@ -68,3 +74,27 @@ public:
 protected:
   CDevice &device;
 };
+
+// Pages that come and go while running, e.g. one per device found on a bus: Loriini.addPageGroup().
+// The home screen asks for them again whenever getRevision() moves (from the loop), and keeps showing the
+// page that was showing if it's still there; an opened page that's gone is closed.
+class CPageGroup {
+
+public:
+  virtual ~CPageGroup() {}
+
+  virtual uint32_t getRevision() const = 0;   // Moves whenever the pages are to change
+
+  // The pages as they are to be now, in order, into next: those of current (what this returned last
+  // time) to keep, and new ones created here. The home screen owns them all: it deletes the ones left
+  // out once this returns. next may be empty.
+  virtual void getPages(const std::vector<CPage*> &current, std::vector<CPage*> &next) = 0;
+};
+
+// One item of the carousel as a gadget adds it: a page, or a group of pages
+struct home_item_t {
+  CPage *page;
+  CPageGroup *group;
+};
+
+#endif

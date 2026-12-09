@@ -1,5 +1,9 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include "loriini/display/pages/Page.h"
 
 // The first page of the carousel and "home" (PWR long press): the logo, the time and the date (once NTP
@@ -22,3 +26,5 @@ private:
   bool opened = false;
   time_t shown = 0;
 };
+
+#endif

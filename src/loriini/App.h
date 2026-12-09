@@ -7,6 +7,7 @@
 #include "loriini/Module.h"
 
 class CPage;
+class CPageGroup;
 struct help_section_t;
 class CWifiManager;
 
@@ -35,6 +36,9 @@ public:
   // Carousel pages, in the order added, in front of the base's Clock, Settings and Help (so the
   // first one added is home). Owned.
   void addPage(CPage *page);
+  // Pages that come and go (Page.h), in their place among the pages added. Kept for the life of the
+  // firmware; the pages it makes are owned by the home screen.
+  void addPageGroup(CPageGroup *group);
   // Help page sections, after the base's "Pages" and "Inside a page". Static data, not copied.
   void addHelpSection(const help_section_t *section);
   #endif

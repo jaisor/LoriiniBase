@@ -25,6 +25,16 @@ jobs:
           - name: life
             example: Life       # Conway's Game of Life, free ElegantOTA
             artifact: true
+          - name: headless-esp32c3
+            example: Minimal
+            env: esp32c3        # LORIINI_HEADLESS: no screen, deep sleep
+          - name: headless-esp8266
+            example: Minimal
+            env: esp8266
+          - name: headless-no-mqtt
+            example: Minimal
+            env: esp32c3
+            flags: -D LORIINI_NO_MQTT
           - name: no-wifi
             example: Minimal
             flags: -D LORIINI_NO_WIFI
@@ -60,10 +70,10 @@ jobs:
             exit 1
           fi
           git config --global url."https://x-access-token:${ELEGANTOTA_PRO_TOKEN}@github.com/softt-io/ElegantOTA-Pro".insteadOf "https://github.com/softt-io/ElegantOTA-Pro"
-      - name: Build examples/${{ matrix.example }} ${{ matrix.flags }}
+      - name: Build examples/${{ matrix.example }} ${{ matrix.env }} ${{ matrix.flags }}
         env:
           PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
-        run: pio run -d examples/${{ matrix.example }}
+        run: pio run -d examples/${{ matrix.example }} -e ${{ matrix.env || 'waveshare_s3_lcd169' }}
       - name: Artifact name
         if: matrix.artifact
         run: echo "REF_SLUG=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"   # Branch names may have slashes

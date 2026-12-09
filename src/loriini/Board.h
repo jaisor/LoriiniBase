@@ -1,8 +1,15 @@
 #pragma once
 
-// Pin map of the target hardware. Values from https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69
-// ("new" board revision - the one with the model name printed on it; the old one differs in the
-// buzzer, RTC interrupt and power latch pins, noted below).
+// Pin map of the target hardware, picked by a build flag in the gadget's platformio.ini:
+//   -D WAVESHARE_ESP32S3_TOUCH_LCD_169   the Waveshare board, with its screen, touch, buttons, buzzer
+//   -D LORIINI_HEADLESS                  any ESP32 / ESP8266 board, used through the web UI and MQTT
+//
+// Waveshare values from https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69 ("new" board revision - the
+// one with the model name printed on it; the old one differs in the buzzer, RTC interrupt and power
+// latch pins, noted below).
+//
+// Code using a pin checks for its macro: no PWR_SYS_EN = no power latch, no BOOT_BUTTON_PIN = no
+// buttons, no BUZZER_PIN = no buzzer, no BAT_ADC_PIN = no battery.
 
 #if defined(WAVESHARE_ESP32S3_TOUCH_LCD_169)
 
@@ -50,6 +57,57 @@
 
   // Free GPIOs on the extension header: 2, 3, 17, 18 (plus the I2C bus above)
 
+#elif defined(LORIINI_HEADLESS)
+
+  // Any ESP32 / ESP8266 board without the Waveshare screen: no buttons, buzzer, battery or power latch,
+  // only an I2C bus for external chips. It is on the board's default pins unless I2C_SDA / I2C_SCL are
+  // set as build flags:
+  //   ESP32 DevKit 21 / 22, ESP32-C3 boards 7 / 6, ESP32-S3 DevKits 8 / 9, XIAO ESP32C3 D4 / D5 (6 / 7),
+  //   XIAO ESP32S3 D4 / D5 (5 / 6), XIAO ESP32C6 D4 / D5 (22 / 23), ESP8266 D2 / D1 (4 / 5)
+
+  #ifndef BOARD_NAME
+    #if defined(ARDUINO_XIAO_ESP32C3)
+      #define BOARD_NAME "Seeed XIAO ESP32C3"
+    #elif defined(ARDUINO_XIAO_ESP32S3)
+      #define BOARD_NAME "Seeed XIAO ESP32S3"
+    #elif defined(ARDUINO_XIAO_ESP32C6)
+      #define BOARD_NAME "Seeed XIAO ESP32C6"
+    #elif defined(ARDUINO_XIAO_ESP32C5)
+      #define BOARD_NAME "Seeed XIAO ESP32C5"
+    #elif defined(ESP8266)
+      #define BOARD_NAME "ESP8266"
+    #elif defined(CONFIG_IDF_TARGET_ESP32C3)
+      #define BOARD_NAME "ESP32-C3"
+    #elif defined(CONFIG_IDF_TARGET_ESP32S3)
+      #define BOARD_NAME "ESP32-S3"
+    #elif defined(CONFIG_IDF_TARGET_ESP32C6)
+      #define BOARD_NAME "ESP32-C6"
+    #else
+      #define BOARD_NAME "ESP32"
+    #endif
+  #endif
+
+  // ESP32-C3 boards other than the XIAO: not the core's 8 / 9, which on the C3 SuperMini and many others
+  // are the LED (a strapping pin) and the BOOT button
+  #if defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(ARDUINO_XIAO_ESP32C3)
+    #ifndef I2C_SDA
+      #define I2C_SDA GPIO_NUM_7
+    #endif
+    #ifndef I2C_SCL
+      #define I2C_SCL GPIO_NUM_6
+    #endif
+  #endif
+
+  #ifndef I2C_SDA
+    #define I2C_SDA SDA
+  #endif
+  #ifndef I2C_SCL
+    #define I2C_SCL SCL
+  #endif
+  #ifndef I2C_HZ
+    #define I2C_HZ 100000   // Standard mode: breakouts on longer wires
+  #endif
+
 #else
-  #error "Unknown board - define WAVESHARE_ESP32S3_TOUCH_LCD_169 (see platformio.ini) or add a pin map here"
+  #error "Unknown board - define WAVESHARE_ESP32S3_TOUCH_LCD_169 or LORIINI_HEADLESS (see platformio.ini) or add a pin map here"
 #endif

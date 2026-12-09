@@ -1,3 +1,7 @@
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include <time.h>
 #include "loriini/display/Screen.h"
 #include "loriini/Device.h"
@@ -19,3 +23,5 @@ void CScreen::drawn() {
   drawnRevision = device.getRevision();
   drawnMinute = currentMinute();
 }
+
+#endif

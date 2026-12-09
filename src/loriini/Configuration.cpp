@@ -1,5 +1,10 @@
 #include <Arduino.h>
 #include <time.h>
+#ifdef ESP8266
+  #include <user_interface.h>
+#else
+  #include <esp_system.h>
+#endif
 #include "loriini/Configuration.h"
 #include "loriini/Settings.h"
 
@@ -35,6 +40,29 @@ static const setting_choice_t WIFI_POWERS[] = {
   {78, "19.5 dBm (max)"}, {76, "19 dBm"}, {74, "18.5 dBm"}, {68, "17 dBm"}, {60, "15 dBm"}, {52, "13 dBm"},
   {44, "11 dBm"}, {34, "8.5 dBm"}, {28, "7 dBm"}, {20, "5 dBm"}, {8, "2 dBm"}, {-4, "-1 dBm (min)"}
 };
+#endif
+
+#ifdef LORIINI_MQTT
+// Base topic: no wildcards, spaces or empty levels at either end
+static bool validTopic(const char *v, String &error) {
+  const size_t len = strlen(v);
+  if (strpbrk(v, "#+ ") || (len && (v[0] == '/' || v[len - 1] == '/'))) {
+    error = "can't have # + or spaces, or start or end with /";
+    return false;
+  }
+  return true;
+}
+#endif
+
+#ifdef LORIINI_DEEP_SLEEP
+static bool sleepChoice(uint8_t i, long &value, String &label) {
+  if (i >= SLEEP_PRESET_COUNT) return false;
+  value = SLEEP_PRESETS[i];
+  char buf[16];
+  CONFIG_formatDuration(value, buf, sizeof(buf));
+  label = buf;
+  return true;
+}
 #endif
 
 #ifdef LORIINI_SCREEN
@@ -75,6 +103,39 @@ static void registerBaseSettings(CSettings &s) {
     "0 turns button sounds off").slider("%");
   #endif
 
+  #ifdef LORIINI_DEEP_SLEEP
+  s.group("\xF0\x9F\x92\xA4 Deep sleep");   // zzz emoji
+  s.addChoice("deepSleepDurationSec", "Deep sleep", &configuration.deepSleepDurationSec, sleepChoice, 0,
+    "Saves battery: once everything has been published over MQTT the device sleeps this long, then wakes, "
+    "measures and publishes again. Needs an MQTT server (MQTT page): without one the device stays awake. "
+    "Asleep, this page can't be reached: the device stays awake for a minute after power on or reset, and "
+    "for two minutes after any page is opened. To turn sleep off without catching it awake, publish "
+    "{\"deepSleepDurationSec\":0} (retained) to the config topic (MQTT page), or factory reset it."
+    #ifdef ESP8266
+    " Waking needs GPIO16 (D0) wired to RST."
+    #endif
+    , CONFIG_isValidSleep);
+  #endif
+
+  #ifdef LORIINI_MQTT
+  // On the MQTT page, which saves them without a reboot; the password is never exported
+  s.group("\xF0\x9F\x93\xA1 MQTT");   // satellite antenna emoji
+  s.addText("mqttServer", "MQTT server", configuration.mqttServer, sizeof(configuration.mqttServer), "",
+    "e.g. homeassistant.local - blank turns MQTT off").hidden();
+  s.addInt("mqttPort", "Port", &configuration.mqttPort, 1, 65535, MQTT_PORT).hidden();
+  s.addText("mqttUser", "Username", configuration.mqttUser, sizeof(configuration.mqttUser), "",
+    "Blank connects anonymously").hidden();
+  s.addText("mqttPassword", "Password", configuration.mqttPassword, sizeof(configuration.mqttPassword), "")
+    .secret().hidden();
+  s.addText("mqttTopic", "Base topic", configuration.mqttTopic, sizeof(configuration.mqttTopic), LORIINI_MQTT_TOPIC,
+    "The device id is appended to keep devices apart", 1, validTopic).hidden();
+  s.addBool("mqttDiscovery", "Home Assistant discovery", &configuration.mqttDiscovery, true,
+    "Adds the device to Home Assistant, with an entity per value it publishes").hidden();
+  s.addInt("mqttIntervalSec", "Publish interval", &configuration.mqttIntervalSec, 1, MQTT_MAX_INTERVAL_SEC,
+    LORIINI_MQTT_INTERVAL_SEC, "Seconds; each value sent is the average of the readings since the last one")
+    .unitLabel("seconds").hidden();
+  #endif
+
   #ifdef LORIINI_WIFI
   // Set on the WiFi page, so not on the Device page; the password is never exported
   s.group(nullptr);
@@ -102,11 +163,17 @@ CSettings& CONFIG_settings() {
 uint8_t CONFIG_initAndCheckFactoryReset() {
   uint8_t resetCounter = CONFIG_settings().getByte(FACTORY_RESET_KEY, 0);
   Log.noticeln("Factory reset counter: %i", resetCounter);
+  if (CONFIG_wokeFromDeepSleep()) {
+    // A sleeping device boots every few minutes: a flash write each time would wear it out
+    Log.noticeln("Woke from deep sleep");
+    return 0;
+  }
   CONFIG_settings().putByte(FACTORY_RESET_KEY, resetCounter + 1);
   return resetCounter;
 }
 
 void CONFIG_clearFactoryReset() {
+  if (CONFIG_settings().getByte(FACTORY_RESET_KEY, 0) == 0) return;   // No flash write on every boot
   CONFIG_settings().putByte(FACTORY_RESET_KEY, 0);
 }
 
@@ -124,24 +191,80 @@ void CONFIG_wipe() {
   CONFIG_settings().wipe();
 }
 
+// The last three bytes of the MAC address
 uint32_t CONFIG_getDeviceId() {
+#ifdef ESP8266
+  return ESP.getChipId();
+#else
   uint32_t chipId = 0;
   for (int i = 0; i < 17; i = i + 8) {
     chipId |= ((ESP.getEfuseMac() >> (40 - i)) & 0xff) << i;
   }
   return chipId;
+#endif
 }
 
 String CONFIG_getChipModel() {
+#ifdef ESP8266
+  return "ESP8266";
+#else
   return ESP.getChipModel();
+#endif
 }
 
 uint8_t CONFIG_getChipRevision() {
+#ifdef ESP8266
+  return 0;
+#else
   return ESP.getChipRevision();
+#endif
 }
 
 uint32_t CONFIG_getFlashChipSize() {
+#ifdef ESP8266
+  return ESP.getFlashChipRealSize();
+#else
   return ESP.getFlashChipSize();
+#endif
+}
+
+uint32_t CONFIG_getHeapSize() {
+#ifdef ESP8266
+  return 80 * 1024;   // DRAM; the SDK keeps part of it
+#else
+  return ESP.getHeapSize();
+#endif
+}
+
+uint32_t CONFIG_getPsramSize() {
+#ifdef ESP8266
+  return 0;
+#else
+  return ESP.getPsramSize();
+#endif
+}
+
+uint32_t CONFIG_getFreePsram() {
+#ifdef ESP8266
+  return 0;
+#else
+  return ESP.getFreePsram();
+#endif
+}
+
+bool CONFIG_wokeFromDeepSleep() {
+#ifdef ESP8266
+  return ESP.getResetInfoPtr()->reason == REASON_DEEP_SLEEP_AWAKE;
+#else
+  return esp_reset_reason() == ESP_RST_DEEPSLEEP;
+#endif
+}
+
+const uint16_t SLEEP_PRESETS[] = { 0, 30, 60, 120, 300, 600, 900, 1800, 3600 };
+const uint8_t SLEEP_PRESET_COUNT = sizeof(SLEEP_PRESETS) / sizeof(SLEEP_PRESETS[0]);
+
+bool CONFIG_isValidSleep(long sec) {
+  return sec == 0 || (sec >= SLEEP_MIN_SEC && sec <= SLEEP_MAX_SEC);
 }
 
 static unsigned long tMillisUp = millis();
@@ -172,6 +295,24 @@ bool CONFIG_isTimeSynced() {
   // The clock starts at the epoch; anything after late 2023 came from an NTP answer
   return time(nullptr) > 1700000000;
 }
+
+bool CONFIG_getLocalTime(struct tm *info) {
+  if (!CONFIG_isTimeSynced()) return false;
+  time_t now = time(nullptr);
+  localtime_r(&now, info);
+  return true;
+}
+
+#ifdef LORIINI_WIFI
+void CONFIG_applyTimezone() {
+  const char *tz = CONFIG_getTzString(configuration.gmtOffset_sec);
+#ifdef ESP8266
+  configTime(tz, configuration.ntpServer);
+#else
+  configTzTime(tz, configuration.ntpServer);
+#endif
+}
+#endif
 
 // { gmtOffset_sec, POSIX TZ string, human-readable label }
 const timezone_entry_t TIMEZONES[] = {

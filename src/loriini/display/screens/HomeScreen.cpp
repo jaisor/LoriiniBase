@@ -3,6 +3,7 @@
 #include "loriini/Configuration.h"
 #ifdef LORIINI_SCREEN
 
+#include <algorithm>
 #include <ArduinoLog.h>
 #include "loriini/Device.h"
 #include "loriini/display/UI.h"
@@ -19,14 +20,18 @@
 #define CARD_H  208
 #define DOTS_Y  (CARD_Y + CARD_H + 13)
 
-CHomeScreen::CHomeScreen(CDevice &device, const std::vector<CPage*> &gadgetPages,
+CHomeScreen::CHomeScreen(CDevice &device, const std::vector<home_item_t> &gadgetItems,
     const std::vector<const help_section_t*> &help)
-: CScreen(device), pages(gadgetPages) {
+: CScreen(device) {
+  for (const home_item_t &item : gadgetItems) {
+    entries.push_back({ item.page, item.group, {}, 0 });
+  }
   #ifndef LORIINI_NO_CLOCK_PAGE
-  pages.push_back(new CClockPage(device));
+  entries.push_back({ new CClockPage(device), nullptr, {}, 0 });
   #endif
-  pages.push_back(new CSettingsPage(device));
-  pages.push_back(new CHelpPage(device, help));
+  entries.push_back({ new CSettingsPage(device), nullptr, {}, 0 });
+  entries.push_back({ new CHelpPage(device, help), nullptr, {}, 0 });
+  syncGroups(true);
 }
 
 CHomeScreen::~CHomeScreen() {
@@ -35,7 +40,55 @@ CHomeScreen::~CHomeScreen() {
   }
 }
 
+void CHomeScreen::syncGroups(bool force) {
+  bool changed = force;
+  for (const entry_t &e : entries) {
+    changed |= e.group && e.group->getRevision() != e.revision;
+  }
+  if (!changed) return;
+
+  CPage *shown = pages.empty() ? nullptr : pages[index];
+  std::vector<CPage*> dropped;
+  pages.clear();
+  for (entry_t &e : entries) {
+    if (!e.group) {
+      pages.push_back(e.page);
+      continue;
+    }
+    if (force || e.group->getRevision() != e.revision) {
+      e.revision = e.group->getRevision();
+      std::vector<CPage*> next;
+      e.group->getPages(e.pages, next);
+      for (CPage *p : e.pages) {
+        if (std::find(next.begin(), next.end(), p) == next.end()) dropped.push_back(p);
+      }
+      e.pages = next;
+    }
+    pages.insert(pages.end(), e.pages.begin(), e.pages.end());
+  }
+
+  // Stay on the page that was showing; if it went away, show the first one
+  index = 0;
+  for (uint8_t i = 0; i < pages.size(); i++) {
+    if (pages[i] == shown) {
+      index = i;
+      break;
+    }
+  }
+  if (opened && pages[index] != shown) {
+    shown->onClose();   // Its page is gone
+    opened = false;
+  }
+  sliding = false;
+  for (CPage *p : dropped) {
+    Log.verboseln("Home: page %s dropped", p->getTitle());
+    delete p;
+  }
+  invalidate();
+}
+
 bool CHomeScreen::update() {
+  syncGroups(false);
   bool redraw = CScreen::update();
   if (sliding) {
     if (millis() - tsSlide >= SLIDE_MS) {

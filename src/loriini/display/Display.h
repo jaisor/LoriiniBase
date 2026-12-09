@@ -10,7 +10,7 @@
 #include "loriini/Device.h"
 #include "loriini/display/Screen.h"
 
-class CPage;
+#include "loriini/display/pages/Page.h"
 struct help_section_t;
 
 // The base's screens; a gadget's get the ids addScreen() returns, from COUNT up
@@ -27,9 +27,10 @@ public:
   explicit CDisplay(CDevice &device);
   ~CDisplay();
 
-  // Before begin() (Loriini.addPage() / addHelpSection() come here): what the home screen shows
-  // besides the base's pages and help. Owned / static data.
+  // Before begin() (Loriini.addPage() / addPageGroup() / addHelpSection() come here): what the home
+  // screen shows besides the base's pages and help. Owned / kept / static data.
   void addPage(CPage *page);
+  void addPageGroup(CPageGroup *group);
   void addHelpSection(const help_section_t *section);
 
   // A gadget's own full-screen view (owned); show it with show(), or map a state to it below.
@@ -75,7 +76,7 @@ private:
 
   std::vector<CScreen*> screens;     // By ScreenId
   CScreen *current;
-  std::vector<CPage*> extraPages;
+  std::vector<home_item_t> extraItems;
   std::vector<const help_section_t*> extraHelp;
   std::function<ScreenId(DeviceState, ScreenId)> stateMapping;
 

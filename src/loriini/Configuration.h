@@ -14,27 +14,46 @@
 
 #include "loriini/Board.h"
 
-// Features: all on unless the gadget turns them off with LORIINI_NO_<feature>
+// Features: all on unless the gadget turns them off with LORIINI_NO_<feature> (in loriini_config.h, or
+// as a build flag). A headless board (-D LORIINI_HEADLESS, Board.h) has no screen, touch or buzzer, and
+// the buttons and battery follow the board's pins.
 #ifndef LORIINI_NO_WIFI
   #define LORIINI_WIFI        // 2.4GHz WiFi, web server and OTA
 #endif
-#ifndef LORIINI_NO_SCREEN
+#if !defined(LORIINI_NO_SCREEN) && !defined(LORIINI_HEADLESS)
   #define LORIINI_SCREEN      // On-board LCD
 #endif
-#ifndef LORIINI_NO_BUZZER
+#if !defined(LORIINI_NO_BUZZER) && defined(BUZZER_PIN)
   #define LORIINI_BUZZER      // On-board passive buzzer, button sounds
 #endif
-#ifndef LORIINI_NO_TOUCH
+#if !defined(LORIINI_NO_TOUCH) && !defined(LORIINI_HEADLESS)
   #define LORIINI_TOUCH       // CST816T touch panel
+#endif
+#if defined(BOOT_BUTTON_PIN) && defined(PWR_SYS_OUT)
+  #define LORIINI_BUTTONS     // BOOT and PWR buttons
+#endif
+#if defined(BAT_ADC_PIN)
+  #define LORIINI_BATTERY     // Battery voltage
 #endif
 #if defined(LORIINI_WIFI) && !defined(LORIINI_NO_WEB_LOGGING)
   #define LORIINI_WEB_LOGGING // Recent log lines at http://<device_ip>/log
+#endif
+#if defined(LORIINI_WIFI) && !defined(LORIINI_NO_MQTT)
+  #define LORIINI_MQTT        // MQTT with Home Assistant discovery, off until a server is set (MQTT page)
+#endif
+#if defined(LORIINI_MQTT) && defined(LORIINI_HEADLESS) && !defined(LORIINI_NO_DEEP_SLEEP)
+  #define LORIINI_DEEP_SLEEP  // Report over MQTT, then deep sleep (Device page); needs MQTT to report
 #endif
 
 // Name shown on screen and the web pages until it's changed there, and the setup access point's
 // name (with the chip id appended)
 #ifndef LORIINI_DEVICE_NAME
   #define LORIINI_DEVICE_NAME "Loriini"
+#endif
+
+// The gadget's product name, in the web pages' title and header
+#ifndef LORIINI_PRODUCT_NAME
+  #define LORIINI_PRODUCT_NAME "Loriini"
 #endif
 
 // NVS namespace the settings are stored in (at most 15 characters). Give each gadget its own, so
@@ -55,7 +74,11 @@
   #ifndef LORIINI_WEB_LOG_LEVEL
     #define LORIINI_WEB_LOG_LEVEL LOG_LEVEL_VERBOSE
   #endif
-  #define WEB_LOG_MAX_SIZE 8192  // Cap log buffer to 8KB to prevent heap exhaustion
+  #ifdef ESP8266
+    #define WEB_LOG_MAX_SIZE 2048  // ~40KB of heap all told
+  #else
+    #define WEB_LOG_MAX_SIZE 8192  // Cap log buffer to 8KB to prevent heap exhaustion
+  #endif
 #endif
 
 #define SERIAL_MONITOR_BAUD 115200  // Native USB CDC ignores it, kept for a UART bridge
@@ -77,6 +100,33 @@
 
   #define WEB_SERVER_PORT 80
 #endif
+
+// Links in the Home Assistant device and the MQTT discovery's origin
+#ifndef LORIINI_PROJECT_URL
+  #define LORIINI_PROJECT_URL "https://github.com/jaisor/LoriiniBase"
+#endif
+
+#ifdef LORIINI_MQTT
+  // Off until a server is set on the MQTT web page. Topics live under <mqttTopic>/<device id>.
+  #ifndef LORIINI_MQTT_TOPIC
+    #define LORIINI_MQTT_TOPIC "loriini"   // Base topic on factory reset
+  #endif
+  #ifndef LORIINI_MQTT_INTERVAL_SEC
+    #define LORIINI_MQTT_INTERVAL_SEC 10   // Between a module's readings on factory reset
+  #endif
+  #define MQTT_PORT 1883
+  #define MQTT_DISCOVERY_PREFIX "homeassistant"   // Home Assistant's default discovery prefix
+  #define MQTT_MAX_INTERVAL_SEC 3600
+  #define MQTT_BUFFER_SIZE 2048       // Largest incoming message: configuration JSON, our own discovery
+#endif
+
+// Deep sleep (LORIINI_DEEP_SLEEP): awake until everything has been published over MQTT, then asleep
+// for configuration.deepSleepDurationSec, waking into a fresh boot. See CWifiManager::isSleepDue().
+#define SLEEP_MIN_SEC 10
+#define SLEEP_MAX_SEC 3600                 // Below the ESP8266's limit (~3.5 h)
+#define SLEEP_AWAKE_AFTER_RESET_MS 60000   // After power on or a reset (not a wake), to reach the web page
+#define SLEEP_WEB_HOLD_MS 120000           // Any web request keeps the device awake this long
+#define SLEEP_MAX_AWAKE_MS 60000           // Not reported in this long (network or broker down): sleep anyway
 
 #ifdef LORIINI_SCREEN
   #define SCREEN_BRIGHTNESS 80      // Backlight percent on factory reset
@@ -111,6 +161,20 @@ struct configuration_t {
   uint8_t screenBrightness;  // Backlight percent, SCREEN_MIN_BRIGHTNESS..100
   uint8_t buzzerVolume;      // Button sounds, 0 (off) - 100
   uint16_t screenSaverSec;   // 0 (never) or SCREEN_SAVER_MIN_SEC..SCREEN_SAVER_MAX_SEC
+
+  #ifdef LORIINI_MQTT
+    char mqttServer[128];      // Blank turns MQTT off
+    uint16_t mqttPort;
+    char mqttUser[64];         // Blank connects anonymously
+    char mqttPassword[64];
+    char mqttTopic[64];        // Base topic, the device id is appended
+    bool mqttDiscovery;        // Home Assistant discovery
+    uint16_t mqttIntervalSec;  // Modules publish their readings every, 1..MQTT_MAX_INTERVAL_SEC
+  #endif
+
+  #ifdef LORIINI_DEEP_SLEEP
+    uint16_t deepSleepDurationSec;  // 0 (stay awake) or SLEEP_MIN_SEC..SLEEP_MAX_SEC
+  #endif
 };
 
 extern configuration_t configuration;
@@ -119,7 +183,8 @@ extern configuration_t configuration;
   void trimLogStream();
 #endif
 
-// Boot counter for the factory reset: bumps it and returns the count before this boot
+// Boot counter for the factory reset: bumps it and returns the count before this boot. Waking from
+// deep sleep doesn't count (nor write to flash).
 uint8_t CONFIG_initAndCheckFactoryReset();
 void CONFIG_clearFactoryReset();
 
@@ -136,9 +201,19 @@ const char* CONFIG_getBaseVersion();
 uint32_t CONFIG_getDeviceId();
 unsigned long CONFIG_getUpTime();
 
+// Platform differences (ESP32 family / ESP8266)
 String CONFIG_getChipModel();
 uint8_t CONFIG_getChipRevision();
 uint32_t CONFIG_getFlashChipSize();
+uint32_t CONFIG_getHeapSize();
+uint32_t CONFIG_getPsramSize();    // 0 without PSRAM (and on the ESP8266)
+uint32_t CONFIG_getFreePsram();
+bool CONFIG_wokeFromDeepSleep();   // This boot is a timer wake from deep sleep, not power on or a reset
+
+// Deep sleep durations offered by the web page, ascending, 0 = off
+extern const uint16_t SLEEP_PRESETS[];
+extern const uint8_t SLEEP_PRESET_COUNT;
+bool CONFIG_isValidSleep(long sec);
 
 // Screen saver durations offered by the Settings screen and the web page, ascending, 0 = off
 extern const uint16_t SCREEN_SAVER_PRESETS[];
@@ -147,6 +222,10 @@ bool CONFIG_isValidScreenSaver(long sec);
 void CONFIG_formatDuration(uint16_t sec, char *out, size_t size);   // "Off", "30 s", "5 min", "1 h"
 
 bool CONFIG_isTimeSynced();  // The clock holds real time, i.e. NTP has answered since boot
+bool CONFIG_getLocalTime(struct tm *info);   // False until the clock is synchronized
+#ifdef LORIINI_WIFI
+void CONFIG_applyTimezone();  // (Re)starts NTP with configuration.ntpServer and the timezone of gmtOffset_sec
+#endif
 const char* CONFIG_getTzString(long gmtOffset_sec);  // POSIX TZ for a UTC offset, see Configuration.cpp
 
 struct timezone_entry_t {

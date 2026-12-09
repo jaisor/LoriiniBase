@@ -1,5 +1,9 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include <vector>
 #include "loriini/display/pages/Page.h"
 
@@ -41,3 +45,5 @@ private:
   std::vector<const help_section_t*> sections;
   uint8_t section = 0;
 };
+
+#endif

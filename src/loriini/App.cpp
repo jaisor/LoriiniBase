@@ -1,8 +1,8 @@
 #include <Arduino.h>
 #include <ArduinoLog.h>
 
-#if !defined(ESP32)
-  #error This code is intended to run on the ESP32 platform! Please check your Tools->Board setting.
+#if !defined(ESP32) && !defined(ESP8266)
+  #error This code is intended to run on the ESP32 or ESP8266 platform! Please check your Tools->Board setting.
 #endif
 
 #include "loriini/App.h"
@@ -36,6 +36,10 @@ void CLoriini::addModule(CModule *module) {
 #ifdef LORIINI_SCREEN
 void CLoriini::addPage(CPage *page) {
   device().getDisplay()->addPage(page);
+}
+
+void CLoriini::addPageGroup(CPageGroup *group) {
+  device().getDisplay()->addPageGroup(group);
 }
 
 void CLoriini::addHelpSection(const help_section_t *section) {
@@ -118,6 +122,17 @@ void CLoriini::loop() {
   #ifdef LORIINI_WIFI
   if (wifi->isRebootNeeded()) {
     return;
+  }
+  #endif
+
+  #ifdef LORIINI_DEEP_SLEEP
+  // Not before a smooth boot: sleeping sooner would count towards a factory reset
+  if (smoothBoot && wifi->isSleepDue()) {
+    wifi->prepareSleep();
+    for (CModule *m : modules) {
+      m->powerDown();
+    }
+    dev->deepSleep(configuration.deepSleepDurationSec);
   }
   #endif
 

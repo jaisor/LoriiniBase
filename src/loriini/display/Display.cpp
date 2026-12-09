@@ -23,8 +23,8 @@ CDisplay::~CDisplay() {
   for (CScreen *s : screens) {
     delete s;
   }
-  for (CPage *p : extraPages) {
-    delete p;   // Only those the home screen didn't take over (begin() failed)
+  for (home_item_t &item : extraItems) {
+    delete item.page;   // Only those the home screen didn't take over (begin() failed)
   }
   delete canvas;
   delete panel;
@@ -37,7 +37,15 @@ void CDisplay::addPage(CPage *page) {
     delete page;
     return;
   }
-  extraPages.push_back(page);
+  extraItems.push_back({ page, nullptr });
+}
+
+void CDisplay::addPageGroup(CPageGroup *group) {
+  if (screens[(uint8_t)ScreenId::HOME]) {
+    Log.errorln("Page group added after the display started, ignored");
+    return;
+  }
+  extraItems.push_back({ nullptr, group });
 }
 
 void CDisplay::addHelpSection(const help_section_t *section) {
@@ -69,8 +77,8 @@ void CDisplay::begin() {
 
   screens[(uint8_t)ScreenId::BOOT] = new CBootScreen(device);
   screens[(uint8_t)ScreenId::WIFI_STATUS] = new CWifiScreen(device);
-  screens[(uint8_t)ScreenId::HOME] = new CHomeScreen(device, extraPages, extraHelp);
-  extraPages.clear();   // The home screen owns them now
+  screens[(uint8_t)ScreenId::HOME] = new CHomeScreen(device, extraItems, extraHelp);
+  extraItems.clear();   // The home screen owns the pages now
 
   show(screenForState(device.getState()));
   render();

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include <Arduino_GFX_Library.h>
 #include "loriini/Configuration.h"
 #include "loriini/Button.h"
@@ -54,3 +58,5 @@ private:
   uint32_t drawnRevision = 0;
   int drawnMinute = -1;
 };
+
+#endif

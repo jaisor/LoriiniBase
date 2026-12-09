@@ -1,11 +1,15 @@
 #pragma once
 
+#include <functional>
 #include "loriini/Configuration.h"
 #include "loriini/Settings.h"
 
 #ifdef LORIINI_WIFI
   #include <ArduinoJson.h>
   class AsyncWebServer;
+#endif
+#ifdef LORIINI_MQTT
+  class CMqtt;
 #endif
 
 class CDevice;
@@ -32,8 +36,44 @@ public:
   #ifdef LORIINI_WIFI
   // Web server. The handlers run on the AsyncTCP task, not the loop: don't drive hardware or the
   // display from them, hand the work to loop() (see CLAUDE.md).
-  virtual void webSetup(AsyncWebServer &server) {}   // Extra routes, once, before the server starts
-  virtual void printStatusHtml(Print &out) {}        // Fieldsets on the status page (/)
+  // Extra routes, once, before the server starts and before the base's own routes, so a module's
+  // /api/something isn't taken by the base's /api (whose handler matches the paths under it)
+  virtual void webSetup(AsyncWebServer &server) {}
+  virtual void printDashboardHtml(Print &out) {}     // Top of the status page (/), above the status
+  virtual void printStatusHtml(Print &out) {}        // Fieldsets on the status page, after the base's
+  virtual void printDeviceHtml(Print &out) {}        // Fieldsets on the Device page, above the settings
   virtual void statusJson(JsonObject json) {}        // Fields in the status JSON (/api)
+  #endif
+
+  #ifdef LORIINI_MQTT
+  // MQTT (Mqtt.h). These run in the MQTT task (core 0 on the ESP32; the loop on the ESP8266), not in
+  // the module's loop(): share data with loop() under a lock, or through atomics. Topics a module
+  // publishes go under CMqtt::topic(); Home Assistant entities through CMqtt::publishDiscovery().
+  //
+  // Every round (MQTT_TASK_MS), connected or not: take in new readings, e.g. into the averages the
+  // next publish sends
+  virtual void mqttSample(CMqtt &mqtt) {}
+  // Connected anew: announce (discovery, availability) and publish everything again
+  virtual void mqttConnected(CMqtt &mqtt) {}
+  // Home Assistant restarted, or the device's name changed: announce discovery again
+  virtual void mqttRediscover(CMqtt &mqtt) {}
+  // Every round while connected. due: the publish interval (configuration.mqttIntervalSec) passed;
+  // force: send the latest values even without new readings (right after connecting)
+  virtual void mqttPublish(CMqtt &mqtt, bool due, bool force) {}
+  // Everything there is has been published since connecting (deep sleep waits for it)
+  virtual bool mqttReported() { return true; }
+  // The discovery object ids the module announces now: retained discovery under the device that
+  // isn't announced is removed after connecting (devices removed while it was offline)
+  virtual void mqttEntities(std::function<void(const char *objectId)> f) {}
+  // Fields of the device diagnostics, <base>/json
+  virtual void mqttTelemetry(JsonObject json) {}
+  #endif
+
+  #ifdef LORIINI_DEEP_SLEEP
+  // A reason to stay awake now (shown on the status page, e.g. "no sensors found"), or nullptr to
+  // let the device sleep once it has reported. Checked from the loop.
+  virtual const char* keepAwake() { return nullptr; }
+  // Right before deep sleep: put the module's hardware into its lowest power state
+  virtual void powerDown() {}
   #endif
 };

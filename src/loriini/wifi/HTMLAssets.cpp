@@ -2,8 +2,9 @@
 
 #ifdef LORIINI_WIFI
 
-// name, SSID, signal %, uptime h, m, s, name, update menu item (htmlMenuUpdate or "")
-const char htmlTop[] = R"=====(
+// name, product, SSID, signal %, MQTT status (HTML, may be empty), uptime h, m, s, name, product,
+// menu items after Device (HTML)
+const char htmlTop[] PROGMEM = R"=====(
 <!doctype html>
 <html lang="en" data-theme="dark">
   <head>
@@ -11,7 +12,7 @@ const char htmlTop[] = R"=====(
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark" />
     <link rel="stylesheet" href="style.css" />
-    <title>%s - Loriini</title>
+    <title>%s - %s</title>
     <script>
       document.addEventListener("DOMContentLoaded", function() {
         // Plain POST forms; pages with their own submit handling use forms without a method
@@ -60,12 +61,13 @@ const char htmlTop[] = R"=====(
   <body>
     <header class="container">
       <span>🛜 %s <b>%i%%</b> ▪ </span>
+      %s
       <span>⌛<b>%02d:%02d:%02d</b></span>
       <nav>
         <ul><li>
           <hgroup>
             <h2><a href=".">🏠%s</a></h2>
-            <p>Loriini family of gadgets</p>
+            <p>%s</p>
           </hgroup>
         </li></ul>
         <ul><li>
@@ -83,10 +85,8 @@ const char htmlTop[] = R"=====(
     <main class="container">
 )=====";
 
-const char htmlMenuUpdate[] = R"=====(<li><a href="update">Firmware update ⬆️</a></li>)=====";
-
 // version, base version
-const char htmlBottom[] = R"=====(
+const char htmlBottom[] PROGMEM = R"=====(
     </main>
     <footer class="container">
       <small>Version %s - Loriini Base %s</small>
@@ -95,9 +95,9 @@ const char htmlBottom[] = R"=====(
 </html>
 )=====";
 
-// state, network label, SSID, IP, RSSI, signal %, local time, uptime d h m s,
-// battery V, heap free/total KB, PSRAM free/total KB
-const char htmlMain[] = R"=====(
+// state, network label, SSID, IP, RSSI, signal %, local time, uptime d h m s, more time rows (HTML),
+// system rows (HTML)
+const char htmlMain[] PROGMEM = R"=====(
       <h3>Status</h3>
       <fieldset>
         <legend><strong>🛜 Network</strong></legend>
@@ -114,43 +114,110 @@ const char htmlMain[] = R"=====(
         <label>Local time <kbd>%s</kbd></label>
         <br/>
         <label>Uptime <kbd>%ud %02u:%02u:%02u</kbd></label>
+        %s
       </fieldset>
       <fieldset>
-        <legend><strong>🔋 Power and memory</strong></legend>
-        <label>Battery <kbd>%.2f V</kbd></label>
-        <br/>
-        <label>Heap <kbd>%u / %u KB free</kbd></label>
-        <br/>
-        <label>PSRAM <kbd>%u / %u KB free</kbd></label>
+        <legend><strong>📟 System</strong></legend>
+        %s
       </fieldset>
 )=====";
 
 // After the modules' status sections
-const char htmlMainFooter[] = R"=====(
+const char htmlMainFooter[] PROGMEM = R"=====(
       <p><small>JSON: <a href="api">/api</a> (status), <a href="config">/config</a> (settings)</small></p>
 )=====";
 
 // SSID, power field (the wifiPower setting's label and drop-down)
-const char htmlWifi[] = R"=====(
+const char htmlWifi[] PROGMEM = R"=====(
       <h3>WiFi Settings</h3>
       <form method='POST' action='wifi' enctype='application/x-www-form-urlencoded' delay='10000'>
         <fieldset>
           <label>
+            Networks nearby
+            <select id='nets' disabled><option value=''>Scanning...</option></select>
+            <sub><small><span id='scanNote'>Pick one, or type the name below</span> <a href='#' id='rescan'>Scan again</a></small></sub>
+          </label>
+          <label>
             Access point name (SSID)
-            <input type='text' id='ssid' name='ssid' value='%s' maxlength='32' required>
+            <input type='text' id='ssid' name='ssid' value='%s' maxlength='32' autocomplete='off' required>
           </label>
           <label>WPA2 password
             <input type='password' id='pass' name='password' minlength='8' maxlength='63' autocomplete='off'>
             <sub><small>Leave it empty for an open network</small></sub>
           </label>
+          <label>
+            <input type='checkbox' role='switch' id='showPass'>
+            Show password
+          </label>
           %s
         </fieldset>
         <button type='submit' value='Submit'>Connect...</button>
       </form>
+      <script>
+        (function () {
+          var nets = document.getElementById('nets'), ssid = document.getElementById('ssid'),
+            pass = document.getElementById('pass'), note = document.getElementById('scanNote'), polls = 0, timer;
+          function bars(rssi) {
+            var n = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
+            return '\u2582\u2584\u2586\u2588'.slice(0, n);
+          }
+          function match() {
+            nets.value = ssid.value;
+            if (nets.selectedIndex < 0) { nets.selectedIndex = 0; }
+          }
+          function fill(list) {
+            nets.textContent = '';
+            nets.add(new Option(list.length ? 'Choose a network (' + list.length + ' found)' : 'No networks found', ''));
+            list.forEach(function (n) {
+              var o = new Option(n.ssid + ' \u00b7 ' + bars(n.rssi) + ' ' + n.rssi + ' dBm' + (n.open ? ' \u00b7 open' : ''), n.ssid);
+              o.setAttribute('data-open', n.open ? '1' : '');
+              nets.add(o);
+            });
+            nets.disabled = !list.length;
+            match();
+          }
+          function load(refresh) {
+            clearTimeout(timer);
+            fetch('wifi/scan' + (refresh ? '?refresh=1' : ''), { cache: 'no-store' })
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                if (d.networks.length || !d.scanning) { fill(d.networks); }
+                if (d.scanning && ++polls < 20) {
+                  note.textContent = 'Scanning...';
+                  timer = setTimeout(load, 1500);
+                } else {
+                  polls = 0;
+                  note.textContent = 'Pick one, or type the name below';
+                }
+              })
+              .catch(function () { note.textContent = 'Scan failed'; polls = 0; });
+          }
+          // A network picked from the list needs a password unless it's open; one typed in may be either
+          nets.addEventListener('change', function () {
+            if (!nets.value) { return; }
+            ssid.value = nets.value;
+            var open = nets.options[nets.selectedIndex].getAttribute('data-open') === '1';
+            pass.required = !open;
+            if (!open) { pass.focus(); }
+          });
+          ssid.addEventListener('input', function () { match(); pass.required = false; });
+          document.getElementById('rescan').addEventListener('click', function (e) {
+            e.preventDefault();
+            polls = 0;
+            load(true);
+          });
+          // No name: not sent with the form
+          document.getElementById('showPass').addEventListener('change', function () {
+            pass.type = this.checked ? 'text' : 'password';
+          });
+          load(false);
+        })();
+      </script>
 )=====";
 
-// board, chip model, revision, flash MB, PSRAM MB, MAC, base version; the settings' fieldsets follow
-const char htmlDeviceTop[] = R"=====(
+// board, chip model, revision, memory (HTML), MAC, base version; then the modules' fieldsets, the form's
+// opening tag (htmlDeviceForm) and the settings' fieldsets
+const char htmlDeviceTop[] PROGMEM = R"=====(
       <h3>Device Settings</h3>
       <fieldset>
         <legend><strong>🔩 Hardware</strong></legend>
@@ -158,23 +225,27 @@ const char htmlDeviceTop[] = R"=====(
         <br/>
         <label>Chip <kbd>%s</kbd> rev <kbd>%u</kbd></label>
         <br/>
-        <label>Flash <kbd>%u MB</kbd> PSRAM <kbd>%u MB</kbd></label>
+        <label>%s</label>
         <br/>
         <label>MAC address <kbd>%s</kbd></label>
         <br/>
         <label>Loriini Base <kbd>%s</kbd></label>
       </fieldset>
+)=====";
+
+// Plain text, not a template
+const char htmlDeviceForm[] PROGMEM = R"=====(
       <form method='POST' action='device' enctype='application/x-www-form-urlencoded' delay='500'>
 )=====";
 
 // export file name
-const char htmlDeviceBottom[] = R"=====(
+const char htmlDeviceBottom[] PROGMEM = R"=====(
         <button type='submit' value='Submit'>Save</button>
       </form>
       <h3>Backup</h3>
       <fieldset>
         <legend><strong>💾 Configuration file</strong></legend>
-        <p><small>All settings as JSON. The WiFi password is never exported.</small></p>
+        <p><small>All settings as JSON. Passwords are never exported.</small></p>
         <a href='config' download='%s.json' role='button' class='secondary'>Export</a>
         <br/><br/>
         <label>
@@ -242,5 +313,35 @@ const char htmlDeviceBottom[] = R"=====(
         });
       </script>
 )=====";
+
+#ifdef LORIINI_MQTT
+// status icon, status text; the settings' fields follow, then htmlMqttBottom
+const char htmlMqttTop[] PROGMEM = R"=====(
+      <h3>MQTT and Home Assistant</h3>
+      <fieldset>
+        <legend><strong>📡 Connection</strong></legend>
+        <label>Status %s <kbd>%s</kbd></label>
+      </fieldset>
+      <form method='POST' action='mqtt' enctype='application/x-www-form-urlencoded' delay='1500'>
+        <fieldset>
+)=====";
+
+// full base topic x4, discovery prefix, discovery node
+const char htmlMqttBottom[] PROGMEM = R"=====(
+        </fieldset>
+        <button type='submit' value='Submit'>Save and reconnect</button>
+      </form>
+      <h3>Topics</h3>
+      <fieldset>
+        <p><small>
+          <code>%s/availability</code> online / offline<br/>
+          <code>%s/json</code> device: IP, signal, battery, memory (every minute)<br/>
+          <code>%s/config</code> configuration JSON in, the same fields as the backup file (WiFi changes reboot)<br/>
+          <code>%s/...</code> what the gadget publishes (its README)<br/>
+          Discovery: <code>%s/sensor/%s/&lt;entity&gt;/config</code>
+        </small></p>
+      </fieldset>
+)=====";
+#endif
 
 #endif

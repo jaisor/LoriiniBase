@@ -1,8 +1,8 @@
 {
   "name": "LoriiniBase",
   "version": "1.0.0",
-  "description": "Common firmware of the Loriini family of gadgets for the Waveshare ESP32-S3-Touch-LCD-1.69: power, buttons, touch, buzzer, battery, a state-driven LCD UI with a page carousel, WiFi with a setup access point, a configuration web UI and JSON API, settings in NVS, OTA updates",
-  "keywords": "esp32-s3, waveshare, st7789, cst816, lcd, touch, wifi, web, ota, gadget",
+  "description": "Common firmware of the Loriini family of gadgets: power, buttons, touch, buzzer, battery and a state-driven LCD UI with a page carousel on the Waveshare ESP32-S3-Touch-LCD-1.69; WiFi with a setup access point and captive portal, a configuration web UI and JSON API, MQTT with Home Assistant discovery, settings in NVS, OTA updates and deep sleep on any ESP32 or ESP8266 board",
+  "keywords": "esp32, esp32-s3, esp8266, waveshare, st7789, cst816, lcd, touch, wifi, web, mqtt, home assistant, ota, gadget",
   "repository": {
     "type": "git",
     "url": "https://github.com/jaisor/LoriiniBase.git"
@@ -16,20 +16,79 @@
   ],
   "license": "Apache-2.0",
   "frameworks": "arduino",
-  "platforms": "espressif32",
+  "platforms": [
+    "espressif32",
+    "espressif8266"
+  ],
   "headers": "Loriini.h",
   "dependencies": [
-    { "owner": "esp32async", "name": "AsyncTCP", "version": "^3.5.0" },
-    { "owner": "esp32async", "name": "ESPAsyncWebServer", "version": "^3.12.1" },
-    { "owner": "jsc", "name": "ArduinoLog", "version": "^1.2.1" },
-    { "owner": "bblanchon", "name": "ArduinoJson", "version": "^7.4.3" },
-    { "owner": "bblanchon", "name": "StreamUtils", "version": "^1.9.2" },
-    { "owner": "moononournation", "name": "GFX Library for Arduino", "version": "^1.6.5" }
+    {
+      "owner": "esp32async",
+      "name": "AsyncTCP",
+      "version": "^3.5.0",
+      "platforms": [
+        "espressif32"
+      ]
+    },
+    {
+      "owner": "esp32async",
+      "name": "ESPAsyncTCP",
+      "version": "^2.0.0",
+      "platforms": [
+        "espressif8266"
+      ]
+    },
+    {
+      "owner": "esp32async",
+      "name": "ESPAsyncWebServer",
+      "version": "^3.12.1"
+    },
+    {
+      "owner": "jsc",
+      "name": "ArduinoLog",
+      "version": "^1.2.1"
+    },
+    {
+      "owner": "bblanchon",
+      "name": "ArduinoJson",
+      "version": "^7.4.3"
+    },
+    {
+      "owner": "bblanchon",
+      "name": "StreamUtils",
+      "version": "^1.9.2"
+    },
+    {
+      "owner": "knolleary",
+      "name": "PubSubClient",
+      "version": "^2.8"
+    },
+    {
+      "owner": "vshymanskyy",
+      "name": "Preferences",
+      "version": "^2.4.0",
+      "platforms": [
+        "espressif8266"
+      ]
+    },
+    {
+      "owner": "moononournation",
+      "name": "GFX Library for Arduino",
+      "version": "^1.6.5",
+      "platforms": [
+        "espressif32"
+      ]
+    }
   ],
   "build": {
     "extraScript": "scripts/loriini_version.py"
   },
   "export": {
-    "exclude": [".github", ".pio", ".vscode", "docs"]
+    "exclude": [
+      ".github",
+      ".pio",
+      ".vscode",
+      "docs"
+    ]
   }
 }

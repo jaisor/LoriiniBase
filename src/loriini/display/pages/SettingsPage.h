@@ -1,5 +1,9 @@
 #pragma once
 
+#include "loriini/Configuration.h"
+
+#ifdef LORIINI_SCREEN
+
 #include "loriini/display/pages/Page.h"
 
 // Menu of device settings, each opening its own view:
@@ -56,3 +60,5 @@ private:
   void drawStepper(Arduino_GFX &gfx, uint8_t percent);
   void drawAbout(Arduino_GFX &gfx);
 };
+
+#endif

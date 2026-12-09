@@ -13,12 +13,19 @@ board up and gives a gadget everything except what makes it that gadget:
 - power latch and power off, battery level, both buttons (click / double click / long press) and button sounds
 - the 240x280 LCD with a state-driven UI: boot screen, WiFi setup screen, a status bar over a carousel of pages
   (Clock, Settings, Help), touch gestures, screen saver
-- WiFi with a setup access point, NTP time with time zones, a configuration web UI and JSON API, OTA updates
+- WiFi with a setup access point (a captive portal), NTP time with time zones, a configuration web UI and JSON
+  API, OTA updates
+- MQTT with Home Assistant discovery: the gadget's modules publish their own topics and entities
 - settings stored in NVS, with their web form, config export / import and factory reset
+
+The same library builds **headless**, for ESP32, ESP32-C3, ESP32-S3, Seeed XIAO and ESP8266 boards without the
+screen: used through the web UI, MQTT and the JSON API, with optional deep sleep between MQTT reports (see
+[Headless boards](#headless-boards)).
 
 A gadget is its own PlatformIO project that lists this library in `lib_deps` and adds its pages, hardware and
 settings through the library's API, without copying or editing the base. Fixes to the base reach every gadget
-by bumping the version it pins. The WiFi manager, web pages and configuration follow
+by bumping the version it pins. [LoriiniSensor](https://github.com/jaisor/LoriiniSensor) (I2C sensors on
+screen, on the web and over MQTT) is one. The WiFi manager, web pages and configuration follow
 [ESP_LED_Controller](https://github.com/jaisor/ESP_LED_Controller).
 
 ```
@@ -79,8 +86,11 @@ Keep the registering quick: on battery the board only stays on once the power la
 
 | To add | Use |
 |---|---|
-| Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on SDA 11 / SCL 10 included), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printStatusHtml()` (status page), `statusJson()` (`/api`) |
+| Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on `I2C_SDA` / `I2C_SCL` included: 11 / 10 on the Waveshare board), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printDashboardHtml()` (top of the status page), `printStatusHtml()` (status page), `printDeviceHtml()` (Device page), `statusJson()` (`/api`) |
+| MQTT topics, Home Assistant entities | The module's MQTT hooks, run in the MQTT task: `mqttSample()`, `mqttConnected()`, `mqttPublish()`, `mqttReported()`, `mqttEntities()`, `mqttTelemetry()`; publish under `mqtt.topic()` and announce entities with `mqtt.publishDiscovery()` ([Mqtt.h](src/loriini/wifi/Mqtt.h)) |
+| Deep sleep | `keepAwake()` (a reason not to sleep yet, or nullptr) and `powerDown()` (before sleeping) on the module |
 | Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset) and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
+| Pages that come and go | A `CPageGroup` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPageGroup()`, e.g. one page per sensor found: when its revision moves the home screen asks it for the new list, keeps the page being shown, and deletes the pages left out |
 | Carousel pages | A `CPage` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPage()`; they come before Clock, Settings and Help, and the first is home. Pages follow the button convention in Page.h (the Help page explains it); there are no titles or button hints on screen. Opened, a page draws under the status bar, or over the whole screen if `isFullScreen()`; `wantsDoubleTap()` gets it double taps (taps then wait out the double tap window). |
 | Help | A static `help_section_t` ([HelpPage.h](src/loriini/display/pages/HelpPage.h)) with `Loriini.addHelpSection()`; shown after "Pages" and "Inside a page" |
 | Full screens | A `CScreen` ([Screen.h](src/loriini/display/Screen.h)) with `Loriini.device().getDisplay()->addScreen()`, shown with `show(id)`, or tied to a device state with `setScreenForState()` |
@@ -98,10 +108,15 @@ include path, so the base is compiled with the same options. All optional.
 
 | Option | Default | |
 |---|---|---|
-| `LORIINI_DEVICE_NAME` | `"Loriini"` | Name until changed on the Device page; setup AP `<name>_<chip id>` |
+| `LORIINI_DEVICE_NAME` | `"Loriini"` | Name until changed on the Device page; setup AP `<name>_<chip id>`; Home Assistant node `<name>_<device id>` (changing it makes new Home Assistant devices) |
+| `LORIINI_PRODUCT_NAME` | `"Loriini"` | Web pages' title and header |
+| `LORIINI_PROJECT_URL` | this repository | Home Assistant's support link |
+| `LORIINI_MQTT_TOPIC` | `"loriini"` | Default MQTT base topic; the device id is appended |
+| `LORIINI_MQTT_INTERVAL_SEC` | `10` | Default publish interval |
 | `LORIINI_SETTINGS_NAMESPACE` | `"loriini"` | NVS namespace of all settings, at most 15 characters |
 | `LORIINI_AP_PASSWORD` | `"password123"` | Setup access point password |
-| `LORIINI_NO_WIFI`, `LORIINI_NO_SCREEN`, `LORIINI_NO_TOUCH`, `LORIINI_NO_BUZZER`, `LORIINI_NO_WEB_LOGGING` | | Leave a base feature out |
+| `LORIINI_NO_WIFI`, `LORIINI_NO_SCREEN`, `LORIINI_NO_TOUCH`, `LORIINI_NO_BUZZER`, `LORIINI_NO_WEB_LOGGING`, `LORIINI_NO_MQTT`, `LORIINI_NO_DEEP_SLEEP` | | Leave a base feature out |
+| `LORIINI_HEADLESS` | | A board without the screen ([Headless boards](#headless-boards)); a build flag in the environment, not here |
 | `LORIINI_NO_CLOCK_PAGE` | | Leave the Clock page out of the carousel |
 | `LORIINI_LOG_LEVEL` | `LOG_LEVEL_VERBOSE` | Serial log level; `-D DISABLE_LOGGING` as a build flag turns logging off |
 
@@ -135,6 +150,52 @@ fall back to the free ElegantOTA in CI, or another credential). Builds without t
 from forks, fail at that step too. Local builds clone it with your own Git sign-in. examples/Minimal and
 examples/Life use the free ElegantOTA and build without it.
 
+## Headless boards
+
+With `-D LORIINI_HEADLESS` in an environment's `build_flags` the base builds for boards without the Waveshare
+screen, buttons and buzzer; add `lib_ignore = GFX Library for Arduino` (it isn't needed).
+[examples/Minimal/platformio.ini](examples/Minimal/platformio.ini) has an ESP32-C3 and an ESP8266 environment to
+copy. Everything is done on the web UI, and a gadget's data goes out over MQTT and `/api`. The I2C bus is on the
+board's default `SDA` / `SCL` pins (7 / 6 on generic ESP32-C3 boards, whose 8 / 9 are usually the LED and BOOT
+button), or `-D I2C_SDA=<gpio> -D I2C_SCL=<gpio>`. 4MB boards need `board_build.partitions = min_spiffs.csv` for
+OTA. ESP32-C3 boards whose USB port is the chip's own (SuperMini) need `-D ARDUINO_USB_MODE=1
+-D ARDUINO_USB_CDC_ON_BOOT=1` for the log to come out on USB.
+
+**ESP8266.** The `espressif8266` platform, with ESPAsyncTCP and settings in LittleFS (vshymanskyy/Preferences),
+both pulled in by library.json. The web pages are kept in flash, but RAM is tight (about 80KB all told): keep a
+gadget's web assets `PROGMEM` too. MQTT runs from the main loop, as the ESP8266 has no tasks, so connection
+attempts to a broker that can't be reached hold up the loop for a few seconds. Waking from deep sleep needs GPIO16
+(D0) wired to RST.
+
+### Deep sleep
+
+**Deep sleep** on the Device page (headless builds; 0 or 10 to 3600 seconds) makes the device report and sleep in
+a cycle: wake (a fresh boot), join the network, connect to MQTT and publish the diagnostics and what every module
+has (`mqttReported()`), wait 2 seconds for a retained message on `<base>/config` (which can turn sleep off), call
+the modules' `powerDown()`, and deep sleep. It needs an MQTT server, and doesn't sleep for a minute after power
+on or a reset, for two minutes after any web request, in setup mode with someone connected or no network
+configured, during an OTA update, or while a module's `keepAwake()` gives a reason (the status page shows it). If
+the network or broker can't be reached within a minute it sleeps anyway. While asleep the device stays `online` on
+MQTT; discovery gives every entity an `expire_after` of two sleep periods plus a minute instead.
+
+## MQTT and Home Assistant
+
+Set a broker on the **MQTT** web page (⚙️ → MQTT); MQTT stays off while the server is blank, and changes apply
+without a reboot. Under `<base>` = `<base topic>/<device id>`:
+
+| Topic | |
+|---|---|
+| `<base>/availability` | `online`, or `offline` (last will), retained |
+| `<base>/json` | Diagnostics: IP, signal, battery, memory, uptime, and the modules' fields, every minute, retained |
+| `<base>/config` | Settings JSON in (as in `/config`), applied live; WiFi changes reboot; cleared after |
+| the modules' topics | e.g. `<base>/<sensor>/state` |
+
+With **Home Assistant discovery** on (the default) the device appears with WiFi signal, IP address and battery as
+diagnostics, and the entities its modules announce, under `homeassistant/sensor/<device name>_<device id>/`.
+Discovery is sent again when Home Assistant restarts (`homeassistant/status`), and 20 seconds after connecting
+whatever retained discovery no module announces any more is removed. MQTT runs in its own task on the ESP32, so a
+broker that can't be reached never stalls the screen or buttons.
+
 ## The Life example
 
 [examples/Life](examples/Life) runs Conway's Game of Life with one cell per pixel over the whole 240x280 screen
@@ -148,8 +209,9 @@ the free ElegantOTA, so it builds without access to ElegantOTA Pro.
 
 - `pio run` at the repository root builds examples/Gadget against the library in this checkout
   (`symlink://.`), so the IDE's buttons work from the root. Each example also builds on its own:
-  `pio run -d examples/Gadget`, `pio run -d examples/Life`. The CI builds them all, and examples/Minimal with
-  WiFi, the screen, touch and buzzer turned off (`PLATFORMIO_BUILD_FLAGS="-D LORIINI_NO_WIFI"`).
+  `pio run -d examples/Gadget`, `pio run -d examples/Life`. The CI builds them all, examples/Minimal headless
+  (`-e esp32c3`, `-e esp8266`), and examples/Minimal with WiFi, the screen, touch and buzzer, or MQTT turned off
+  (`PLATFORMIO_BUILD_FLAGS="-D LORIINI_NO_WIFI"`).
 - A gadget can build against a local copy with `symlink://../LoriiniBase` in its `lib_deps`.
 - Releasing: bump `version` in [library.json](library.json), tag it (`v1.0.1`), and bump the tag in the gadgets'
   `lib_deps`. Breaking changes to the API or the settings keys go in a new major version.
@@ -161,15 +223,23 @@ With no network configured the device starts an access point and shows it on scr
 - SSID `<device name>_<chip id>` (`Loriini_...` by default), password `password123`
 - open <http://192.168.4.1>, go to ⚙️ → **WiFi** and enter your network (leave the password empty for an open one)
 
+The access point is also a captive portal: a phone or laptop joining it is offered the WiFi page by itself.
 After it joins your network the screen shows the IP address of the web UI. If the network can't be found it falls
 back to the access point, and from there retries the network every minute while nobody is connected.
+
+If joining fails authentication (`AUTH_FAIL` in the log) at more than 8.5 dBm, the device retries at 8.5 dBm and,
+if that works, keeps it as its transmit power: many ESP32-C3 boards can't complete the handshake at full power.
+If it fails at 8.5 dBm too, check the password (the log gives its length) and that the network allows WPA2 on
+2.4 GHz.
 
 ## Web UI
 
 | Route | |
 |---|---|
-| `/` | Status: network, time, battery, memory, and the gadget's modules |
-| `/wifi` | Network and transmit power (saves and reboots) |
+| `/` | The gadget's dashboard, then status: network, time, MQTT, deep sleep, battery, memory, and the gadget's modules |
+| `/wifi` | Network and transmit power (saves and reboots); lists the networks nearby to pick from |
+| `/wifi/scan` | Networks nearby as JSON (`?refresh` scans again) |
+| `/mqtt` | MQTT broker, credentials, base topic, Home Assistant discovery and publish interval (applied live), connection state, topics |
 | `/device` | Every setting, base and gadget, in fieldsets (applied live); config export / import, reboot, factory reset |
 | `/update` | OTA firmware update (ElegantOTA, when the gadget includes it) |
 | `/api` | Status JSON, with the modules' fields |
