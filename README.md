@@ -142,13 +142,19 @@ build_flags =
 
 [ElegantOTA Pro](https://elegantota.pro) comes from a private Git repository, so its build fails at dependency
 install without access to it. The GitHub Actions builds ([.github/workflows/main.yml](.github/workflows/main.yml),
-and the template's own) clone it with a token from the repository secret `ELEGANTOTA_PRO_TOKEN`. The `softt-io`
-organization blocks classic personal access tokens ("Personal access tokens (classic) are forbidden from accessing
-this repository"), and a fine-grained one can only be made by a member of `softt-io`; an account that was given
-access to just that repository can't make either. **The `gadget` CI job fails at that clone for now** (open:
-fall back to the free ElegantOTA in CI, or another credential). Builds without the secret, including pull requests
-from forks, fail at that step too. Local builds clone it with your own Git sign-in. examples/Minimal and
-examples/Life use the free ElegantOTA and build without it.
+and the template's own) clone a private fork of it in the account that owns the repository
+(`<owner>/ElegantOTA-Pro`), with that fork's read-only deploy key. A token doesn't work: the `softt-io`
+organization blocks classic personal access tokens, and only its members can make a fine-grained one for it. To
+set it up for a gadget:
+
+1. Fork `softt-io/ElegantOTA-Pro` to your account. The fork is private and has to stay so (the license).
+2. `ssh-keygen -t ed25519 -N "" -f key`, and add `key.pub` to the fork: Settings > Deploy keys, without write access.
+3. Save the private key as the gadget's repository secret:
+   `gh secret set ELEGANTOTA_PRO_DEPLOY_KEY -R <owner>/<gadget> < key`, then delete both files.
+
+CI builds what the fork has: `gh repo sync <owner>/ElegantOTA-Pro` brings in new versions. Builds without the
+secret, including pull requests from forks, fail at that step. Local builds clone the original with your own Git
+sign-in. examples/Minimal and examples/Life use the free ElegantOTA and build without it.
 
 ## Headless boards
 
