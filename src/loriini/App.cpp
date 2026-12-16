@@ -62,10 +62,12 @@ void CLoriini::begin() {
   Log.begin(LORIINI_LOG_LEVEL, &Serial);
   Log.infoln(F("\n\nInitializing..."));
     #ifdef LORIINI_WEB_LOGGING
+    clearLogStream();
     Log.addHandler(&logStream);
     Log.infoln(F("Initializing web log..."));
     #endif
   #elif defined(LORIINI_WEB_LOGGING)
+    clearLogStream();
     Log.begin(LORIINI_WEB_LOG_LEVEL, &logStream);
     Log.infoln(F("Initializing web log..."));
   #endif

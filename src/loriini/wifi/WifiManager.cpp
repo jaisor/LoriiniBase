@@ -11,6 +11,7 @@
 #include "loriini/Settings.h"
 #include "loriini/wifi/HTMLAssets.h"
 #include "loriini/Device.h"
+#include "loriini/Heap.h"
 
 // OTA at /update with whichever ElegantOTA the gadget lists in its lib_deps (README, OTA updates):
 // the paid Pro version, the free one, or neither (no /update)
@@ -24,6 +25,13 @@
 
 #define MAX_CONNECT_TIMEOUT_MS 15000 // Time to connect before retrying / creating its own AP
 #define RSSI_UPDATE_MS 5000
+#ifdef ESP8266
+  // A request is turned away with a 503 when less heap is free, or no block of it this large: the server
+  // and TCP need about this much for one, and running out in there restarts the device. CWebServer
+  // (WebServer.h) keeps it from getting here by running few at once.
+  #define WEB_MIN_FREE 3000
+  #define WEB_MIN_FREE_BLOCK 1300
+#endif
 #define AP_REBOOT_IDLE_MS 60000      // In AP mode with a network configured, reboot to retry it after this long without clients
 #define DNS_PORT 53
 #define WIFI_SCAN_MAX_AGE_MS 30000   // The WiFi page asks for a new scan when the last one is older
@@ -63,6 +71,19 @@ void WEB_sendStatic(AsyncWebServerRequest *request, const char *contentType, con
   request->send(response);
 }
 
+void WEB_sendStaticGz(AsyncWebServerRequest *request, const char *contentType, const uint8_t *data, size_t size) {
+  AsyncWebServerResponse *response = request->beginResponse(200, contentType, data, size);
+  response->addHeader("Content-Encoding", "gzip");
+  response->addHeader("Cache-Control", "max-age=86400");
+  request->send(response);
+}
+
+void WEB_sendBusy(AsyncWebServerRequest *request) {
+  AsyncWebServerResponse *response = request->beginResponse(503, "text/plain", "Low on memory, try again");
+  response->addHeader("Retry-After", "1");
+  request->send(response);
+}
+
 CWifiManager::CWifiManager(CDevice *device, const std::vector<CModule*> &modules)
 : rebootNeeded(false), wifiRetries(0), tMillis(0), tsRssi(0), status(WF_CONNECTING), tsAPReboot(0), device(device),
   modules(modules)
@@ -81,7 +102,7 @@ CWifiManager::CWifiManager(CDevice *device, const std::vector<CModule*> &modules
   deviceJson["flash_size_bytes"] = CONFIG_getFlashChipSize();
 
   strlcpy(SSID, configuration.wifiSsid, sizeof(SSID));
-  server = new AsyncWebServer(WEB_SERVER_PORT);
+  server = new CWebServer(WEB_SERVER_PORT);
   // The settings are stored by the registry: don't write them to the WiFi stack's flash too (on every wake)
   WiFi.persistent(false);
   // Why joining failed: decides the transmit power step-down and goes in the log
@@ -228,6 +249,13 @@ void CWifiManager::startServer() {
   // Every request keeps a sleeping device awake for a while (isSleepDue())
   server->addMiddleware([this](AsyncWebServerRequest *request, ArMiddlewareNext next) {
     tsWebActivity = millis();
+    #ifdef ESP8266
+    if (ESP.getFreeHeap() < WEB_MIN_FREE || ESP.getMaxFreeBlockSize() < WEB_MIN_FREE_BLOCK) {
+      Log.warningln("Low memory (%u bytes free), %s turned away", (unsigned)ESP.getFreeHeap(), request->url().c_str());
+      WEB_sendBusy(request);
+      return;
+    }
+    #endif
     next();
   });
 
@@ -239,7 +267,7 @@ void CWifiManager::startServer() {
   // Web
   server->on("/", HTTP_GET, [this](AsyncWebServerRequest *request) { handleRoot(request); });
   server->on("/style.css", HTTP_GET, [](AsyncWebServerRequest *request) {
-    WEB_sendStatic(request, "text/css; charset=UTF-8", cssPico);
+    WEB_sendStaticGz(request, "text/css; charset=UTF-8", cssPico, cssPicoSize);
   });
   server->on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *request){ request->send(404); });
 
@@ -256,10 +284,10 @@ void CWifiManager::startServer() {
 #ifdef LORIINI_WEB_LOGGING
   server->on("/log", HTTP_GET, [](AsyncWebServerRequest *request){
     Log.traceln("handleLog");
-    AsyncResponseStream *response = request->beginResponseStream("text/plain; charset=UTF-8", 16384);
-    response->println(logStream.str().c_str());
-    logStream.str(""); // Clear after reading to free memory
-    request->send(response);
+    CWebPage page;
+    page.println(logStream.str().c_str());
+    clearLogStream(); // After reading, to free memory
+    page.send(request, "text/plain; charset=UTF-8", 200, false);
   });
 #endif
   server->on("/config", HTTP_GET, [this](AsyncWebServerRequest *request) { handleRestAPI_Config(request); });
@@ -306,6 +334,9 @@ void CWifiManager::startServer() {
 
 void CWifiManager::loop() {
 
+  #ifdef ESP8266
+  server->loop();
+  #endif
   #ifdef LORIINI_OTA
   ElegantOTA.loop();
   #endif
@@ -521,7 +552,7 @@ void CWifiManager::scanLoop() {
 // {"scanning": bool, "age_ms": of the results, "networks": [{"ssid", "rssi", "open"}]}, strongest first.
 // Starts a scan when the results are older than WIFI_SCAN_MAX_AGE_MS, or with ?refresh.
 void CWifiManager::handleWifiScan(AsyncWebServerRequest *request) {
-  JsonDocument json;
+  JsonDocument json(HEAP_jsonAllocator());
   {
     scan_guard_t<decltype(scanLock)> guard(scanLock);
     if (request->hasParam("refresh") || !tsScan || millis() - tsScan > WIFI_SCAN_MAX_AGE_MS) {
@@ -539,10 +570,9 @@ void CWifiManager::handleWifiScan(AsyncWebServerRequest *request) {
     }
   }
   json["scanning"] = scanRequested || scanRunning;
-  AsyncResponseStream *response = request->beginResponseStream("application/json");
-  response->addHeader("Cache-Control", "no-store");
-  serializeJson(json, *response);
-  request->send(response);
+  CWebPage page;
+  serializeJson(json, page);
+  page.send(request, "application/json", 200, false);
 }
 
 bool CWifiManager::applySettings(JsonObjectConst json, String &error, bool *wifiChanged) {
@@ -640,12 +670,12 @@ void CWifiManager::handleRoot(AsyncWebServerRequest *request) {
     systemRows += row;
   }
 
-  AsyncResponseStream *response = request->beginResponseStream("text/html; charset=UTF-8", 6144);
-  printHTMLTop(response);
+  CWebPage page;
+  printHTMLTop(page);
   for (CModule *m : modules) {
-    m->printDashboardHtml(*response);
+    m->printDashboardHtml(page);
   }
-  response->printf_P(htmlMain,
+  page.printTemplate(htmlMain,
     deviceStateToString(device->getState()),
     isApMode() ? "Access point" : "Network", HTML_escape(net.ssid).c_str(),
     net.ip,
@@ -656,11 +686,11 @@ void CWifiManager::handleRoot(AsyncWebServerRequest *request) {
     systemRows.c_str()
   );
   for (CModule *m : modules) {
-    m->printStatusHtml(*response);
+    m->printStatusHtml(page);
   }
-  response->print(FPSTR(htmlMainFooter));
-  printHTMLBottom(response);
-  request->send(response);
+  page.printStatic(htmlMainFooter);
+  printHTMLBottom(page);
+  page.send(request, "text/html; charset=UTF-8");
 }
 
 void CWifiManager::handleWifi(AsyncWebServerRequest *request) {
@@ -682,11 +712,11 @@ void CWifiManager::handleWifi(AsyncWebServerRequest *request) {
     Log.noticeln("Saved WiFi network '%s' (password of %u characters), power %i", configuration.wifiSsid,
       (unsigned)strlen(configuration.wifiPassword), configuration.wifiPower);
 
-    AsyncResponseStream *response = request->beginResponseStream("text/html; charset=UTF-8", 2048);
-    printHTMLTop(response);
-    response->printf("<p>Connecting to '%s' ... see you on the other side!</p>", HTML_escape(configuration.wifiSsid).c_str());
-    printHTMLBottom(response);
-    request->send(response);
+    CWebPage page;
+    printHTMLTop(page);
+    page.printf("<p>Connecting to '%s' ... see you on the other side!</p>", HTML_escape(configuration.wifiSsid).c_str());
+    printHTMLBottom(page);
+    page.send(request, "text/html; charset=UTF-8");
 
     strlcpy(SSID, configuration.wifiSsid, sizeof(SSID));
     tMillis = millis();
@@ -698,11 +728,12 @@ void CWifiManager::handleWifi(AsyncWebServerRequest *request) {
     if (setting) {
       setting->printField(power);
     }
-    AsyncResponseStream *response = request->beginResponseStream("text/html; charset=UTF-8", 6144);
-    printHTMLTop(response);
-    response->printf_P(htmlWifi, HTML_escape(configuration.wifiSsid).c_str(), power.str().c_str());
-    printHTMLBottom(response);
-    request->send(response);
+    CWebPage page;
+    printHTMLTop(page);
+    page.printTemplate(htmlWifi, HTML_escape(configuration.wifiSsid).c_str(), power.str().c_str());
+    page.printStatic(htmlWifiScript);
+    printHTMLBottom(page);
+    page.send(request, "text/html; charset=UTF-8");
   }
 }
 
@@ -736,21 +767,22 @@ void CWifiManager::handleDevice(AsyncWebServerRequest *request) {
     } else {
       snprintf(memory, sizeof(memory), "Flash <kbd>%u MB</kbd>", (unsigned)(CONFIG_getFlashChipSize() / (1024 * 1024)));
     }
-    AsyncResponseStream *response = request->beginResponseStream("text/html; charset=UTF-8", 8192);
-    printHTMLTop(response);
-    response->printf_P(htmlDeviceTop,
+    CWebPage page;
+    printHTMLTop(page);
+    page.printTemplate(htmlDeviceTop,
       BOARD_NAME,
       CONFIG_getChipModel().c_str(), (unsigned)CONFIG_getChipRevision(),
       memory,
       WiFi.macAddress().c_str(), CONFIG_getBaseVersion());
     for (CModule *m : modules) {
-      m->printDeviceHtml(*response);
+      m->printDeviceHtml(page);
     }
-    response->print(FPSTR(htmlDeviceForm));
-    CONFIG_settings().printForm(*response);
-    response->printf_P(htmlDeviceBottom, HTML_escape(configuration.name).c_str());
-    printHTMLBottom(response);
-    request->send(response);
+    page.printStatic(htmlDeviceForm);
+    CONFIG_settings().printForm(page);
+    page.printTemplate(htmlDeviceBottom, HTML_escape(configuration.name).c_str());
+    page.printStatic(htmlDeviceScript);
+    printHTMLBottom(page);
+    page.send(request, "text/html; charset=UTF-8");
   }
 }
 
@@ -810,17 +842,17 @@ void CWifiManager::handleMqtt(AsyncWebServerRequest *request) {
   String base = CMqtt::baseTopic();
   String node = CMqtt::nodeId();
 
-  AsyncResponseStream *response = request->beginResponseStream("text/html; charset=UTF-8", 8192);
-  printHTMLTop(response);
-  response->printf_P(htmlMqttTop, mqtt.isConnected() ? "✅" : (mqtt.isEnabled() ? "❌" : "⏸️"), state.c_str());
+  CWebPage page;
+  printHTMLTop(page);
+  page.printTemplate(htmlMqttTop, mqtt.isConnected() ? "✅" : (mqtt.isEnabled() ? "❌" : "⏸️"), state.c_str());
   for (const char *key : MQTT_KEYS) {
     CSetting *s = CONFIG_settings().find(key);
-    if (s) s->printField(*response);
+    if (s) s->printField(page);
   }
-  response->printf_P(htmlMqttBottom, base.c_str(), base.c_str(), base.c_str(), base.c_str(),
+  page.printTemplate(htmlMqttBottom, base.c_str(), base.c_str(), base.c_str(), base.c_str(),
     MQTT_DISCOVERY_PREFIX, node.c_str());
-  printHTMLBottom(response);
-  request->send(response);
+  printHTMLBottom(page);
+  page.send(request, "text/html; charset=UTF-8");
 }
 
 // Configuration JSON on <base>/config, from the MQTT task: same as POST /config, but rebooting only
@@ -899,6 +931,9 @@ void CWifiManager::fillStatusJson(JsonDocument &json) {
   #endif
   json["uptime_millis"] = CONFIG_getUpTime();
   json["heap_free"] = ESP.getFreeHeap();
+  #ifdef ESP8266
+  json["heap_max_block"] = ESP.getMaxFreeBlockSize();
+  #endif
   if (CONFIG_getPsramSize()) {
     json["psram_free"] = CONFIG_getFreePsram();
   }
@@ -918,23 +953,23 @@ void CWifiManager::fillStatusJson(JsonDocument &json) {
 
 void CWifiManager::handleRestAPI_Status(AsyncWebServerRequest *request) {
   Log.traceln("handleRestAPI_Status");
-  JsonDocument json;
+  JsonDocument json(HEAP_jsonAllocator());
   fillStatusJson(json);
-  AsyncResponseStream *response = request->beginResponseStream("application/json; charset=UTF-8", 2048);
-  serializeJson(json, *response);
-  request->send(response);
+  CWebPage page;
+  serializeJson(json, page);
+  page.send(request, "application/json; charset=UTF-8");
 }
 
 void CWifiManager::handleRestAPI_Config(AsyncWebServerRequest *request) {
   Log.traceln("handleRestAPI_Config: %s", request->methodToString());
 
   // Every exported setting, base and gadget; passwords are never exported
-  JsonDocument configJson;
+  JsonDocument configJson(HEAP_jsonAllocator());
   CONFIG_settings().toJson(configJson.to<JsonObject>());
 
-  AsyncResponseStream *response = request->beginResponseStream("application/json; charset=UTF-8", 1024);
-  serializeJson(configJson, *response);
-  request->send(response);
+  CWebPage page;
+  serializeJson(configJson, page);
+  page.send(request, "application/json; charset=UTF-8");
 }
 
 bool CWifiManager::isApMode() {
@@ -1022,7 +1057,7 @@ String CWifiManager::mqttStatusHtml() {
   #endif
 }
 
-void CWifiManager::printHTMLTop(Print *p) {
+void CWifiManager::printHTMLTop(CWebPage &p) {
   unsigned long sec = CONFIG_getUpTime() / 1000;
   const String name = HTML_escape(configuration.name);
   const char *menu =
@@ -1033,8 +1068,9 @@ void CWifiManager::printHTMLTop(Print *p) {
     "<li><a href=\"update\">Firmware update ⬆️</a></li>"
     #endif
     "";
-  p->printf_P(htmlTop,
-    name.c_str(), LORIINI_PRODUCT_NAME,
+  p.printTemplate(htmlTop, name.c_str(), LORIINI_PRODUCT_NAME);
+  p.printStatic(htmlTopScript);
+  p.printTemplate(htmlHeader,
     HTML_escape(isApMode() ? softAP_SSID : SSID).c_str(), isApMode() ? 100 : dBmtoPercentage(WiFi.RSSI()),
     mqttStatusHtml().c_str(),
     (int)(sec / 3600), (int)((sec / 60) % 60), (int)(sec % 60),
@@ -1043,8 +1079,8 @@ void CWifiManager::printHTMLTop(Print *p) {
   );
 }
 
-void CWifiManager::printHTMLBottom(Print *p) {
-  p->printf_P(htmlBottom, CONFIG_getVersion(), CONFIG_getBaseVersion());
+void CWifiManager::printHTMLBottom(CWebPage &p) {
+  p.printTemplate(htmlBottom, CONFIG_getVersion(), CONFIG_getBaseVersion());
 }
 
 #endif

@@ -180,6 +180,7 @@ struct configuration_t {
 extern configuration_t configuration;
 #ifdef LORIINI_WEB_LOGGING
   extern StringPrint logStream;
+  void clearLogStream();   // Also before the first use
   void trimLogStream();
 #endif
 

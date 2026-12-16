@@ -2,8 +2,7 @@
 
 #ifdef LORIINI_WIFI
 
-// name, product, SSID, signal %, MQTT status (HTML, may be empty), uptime h, m, s, name, product,
-// menu items after Device (HTML)
+// name, product
 const char htmlTop[] PROGMEM = R"=====(
 <!doctype html>
 <html lang="en" data-theme="dark">
@@ -11,8 +10,13 @@ const char htmlTop[] PROGMEM = R"=====(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
     <title>%s - %s</title>
+)=====";
+
+// Plain text, not a template: the rest of <head>
+const char htmlTopScript[] PROGMEM = R"=====(
     <script>
       document.addEventListener("DOMContentLoaded", function() {
         // Plain POST forms; pages with their own submit handling use forms without a method
@@ -58,6 +62,11 @@ const char htmlTop[] PROGMEM = R"=====(
       });
     </script>
   </head>
+)=====";
+
+// SSID, signal %, MQTT status (HTML, may be empty), uptime h, m, s, name, product, menu items after
+// Device (HTML)
+const char htmlHeader[] PROGMEM = R"=====(
   <body>
     <header class="container">
       <span>🛜 %s <b>%i%%</b> ▪ </span>
@@ -153,6 +162,10 @@ const char htmlWifi[] PROGMEM = R"=====(
         </fieldset>
         <button type='submit' value='Submit'>Connect...</button>
       </form>
+)=====";
+
+// Plain text, not a template
+const char htmlWifiScript[] PROGMEM = R"=====(
       <script>
         (function () {
           var nets = document.getElementById('nets'), ssid = document.getElementById('ssid'),
@@ -247,6 +260,10 @@ const char htmlDeviceBottom[] PROGMEM = R"=====(
         <legend><strong>💾 Configuration file</strong></legend>
         <p><small>All settings as JSON. Passwords are never exported.</small></p>
         <a href='config' download='%s.json' role='button' class='secondary'>Export</a>
+)=====";
+
+// Plain text, not a template
+const char htmlDeviceScript[] PROGMEM = R"=====(
         <br/><br/>
         <label>
           Import from file

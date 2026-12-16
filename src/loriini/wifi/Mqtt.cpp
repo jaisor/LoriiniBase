@@ -4,8 +4,15 @@
 
 #include <StreamUtils.h>
 #include "loriini/wifi/WifiManager.h"
+#include "loriini/Heap.h"
 
-CMqtt::CMqtt(CDevice *device, const std::vector<CModule*> &modules) : device(device), modules(modules) {
+// With its buffer in the ESP8266's second heap, where setBufferSize() then keeps it
+static PubSubClient newClient() {
+  heap_iram_t iram;
+  return PubSubClient();
+}
+
+CMqtt::CMqtt(CDevice *device, const std::vector<CModule*> &modules) : device(device), modules(modules), mqtt(newClient()) {
   server[0] = user[0] = password[0] = '\0';
   node = nodeId();
   mqtt.setClient(client);

@@ -17,6 +17,8 @@
 
 #include "loriini/Device.h"
 #include "loriini/Module.h"
+#include "loriini/wifi/WebPage.h"
+#include "loriini/wifi/WebServer.h"
 #ifdef LORIINI_MQTT
   #include "loriini/wifi/Mqtt.h"
 #endif
@@ -26,6 +28,10 @@ int dBmtoPercentage(int dBm);   // 0-100 from RSSI
 // A static file from flash (PROGMEM), cached by the browser for a day: link it with ?v=<version> so a
 // firmware update gets the new one
 void WEB_sendStatic(AsyncWebServerRequest *request, const char *contentType, const char *data);
+// The same for a gzipped one
+void WEB_sendStaticGz(AsyncWebServerRequest *request, const char *contentType, const uint8_t *data, size_t size);
+// 503, try again: there's no memory for the response now
+void WEB_sendBusy(AsyncWebServerRequest *request);
 
 typedef enum {
   WF_CONNECTING = 0,
@@ -78,7 +84,7 @@ private:
   std::atomic<bool> scanRequested{false};
   bool scanRunning = false;
 
-  AsyncWebServer* server;
+  CWebServer* server;
   bool serverStarted = false;  // Routes are registered once; the server stays up across WiFi drops
   std::atomic<unsigned long> tsWebActivity{0};   // Last web request (deep sleep waits)
   std::atomic<bool> otaActive{false};
@@ -114,8 +120,8 @@ private:
   void handleRestAPI_Config(AsyncWebServerRequest *request);
   void fillStatusJson(JsonDocument &json);
 
-  void printHTMLTop(Print *p);
-  void printHTMLBottom(Print *p);
+  void printHTMLTop(CWebPage &p);
+  void printHTMLBottom(CWebPage &p);
   String mqttStatusHtml();
   void sendError(AsyncWebServerRequest *request, const String &error);
 

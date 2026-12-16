@@ -7,6 +7,7 @@
 #endif
 #include "loriini/Configuration.h"
 #include "loriini/Settings.h"
+#include "loriini/Heap.h"
 
 configuration_t configuration;
 
@@ -15,12 +16,27 @@ configuration_t configuration;
 #ifdef LORIINI_WEB_LOGGING
   StringPrint logStream;
 
+  // Room for all of it at once, in the ESP8266's second heap if there is one (it stays in the heap it
+  // starts in), so it doesn't move around the main heap as it grows
+  static void startLogStream(const String &text) {
+    heap_iram_t iram;
+    String s;
+    #ifdef ESP8266
+    s.reserve(WEB_LOG_MAX_SIZE + 256);
+    #endif
+    s += text;
+    logStream.str(std::move(s));
+  }
+
+  void clearLogStream() {
+    startLogStream("");
+  }
+
   void trimLogStream() {
     if (logStream.str().length() > WEB_LOG_MAX_SIZE) {
       // Keep only the most recent half of the buffer
-      String s = logStream.str().c_str();
-      logStream.str("");
-      logStream.print(s.substring(s.length() - WEB_LOG_MAX_SIZE / 2));
+      heap_iram_t iram;
+      startLogStream(logStream.str().substring(logStream.str().length() - WEB_LOG_MAX_SIZE / 2));
     }
   }
 #endif
