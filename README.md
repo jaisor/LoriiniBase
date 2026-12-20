@@ -173,6 +173,13 @@ gadget's web assets `PROGMEM` too. MQTT runs from the main loop, as the ESP8266 
 attempts to a broker that can't be reached hold up the loop for a few seconds. Waking from deep sleep needs GPIO16
 (D0) wired to RST.
 
+Many cheap ESP8266 modules have a flash chip that doesn't come back from the power-down the SDK puts it in for deep
+sleep: the board resets when the sleep ends, prints `ets Jan  8 2013,rst cause:2, boot mode:(3,6)` at 74880 baud and
+hangs until it is reset again ([esp8266/Arduino#6007](https://github.com/esp8266/Arduino/issues/6007)). **Keep the
+flash chip on in deep sleep** on the Device page (`keepFlashAwake`, on by default) skips that power-down, for some
+tens of microamps more while asleep. If a board still hangs, a 10k resistor from GPIO7 (the flash chip's data pin:
+SD0 on a NodeMCU, on the bottom edge of the ESP-12 module on a D1 mini) to 3.3V has fixed it for many.
+
 ### Deep sleep
 
 **Deep sleep** on the Device page (headless builds; 0 or 10 to 3600 seconds) makes the device report and sleep in

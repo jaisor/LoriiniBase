@@ -174,6 +174,9 @@ struct configuration_t {
 
   #ifdef LORIINI_DEEP_SLEEP
     uint16_t deepSleepDurationSec;  // 0 (stay awake) or SLEEP_MIN_SEC..SLEEP_MAX_SEC
+    #ifdef ESP8266
+      bool keepFlashAwake;          // Don't power the flash chip down in deep sleep, see DeepSleep8266.cpp
+    #endif
   #endif
 };
 

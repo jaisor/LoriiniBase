@@ -9,6 +9,9 @@
 #if defined(LORIINI_DEEP_SLEEP) && !defined(ESP8266)
   #include <esp_sleep.h>
 #endif
+#if defined(LORIINI_DEEP_SLEEP) && defined(ESP8266)
+  void SLEEP8266_keepFlashAwake(bool keep);   // DeepSleep8266.cpp
+#endif
 
 #define BATTERY_READ_INTERVAL_MS 10000
 #define POWER_OFF_HOLD_MS 3000        // Hold PWR this long to switch off (only cuts power when on battery)
@@ -111,6 +114,7 @@ void CDevice::deepSleep(uint32_t sec) {
   Serial.flush();
   #ifdef ESP8266
   // Waking needs GPIO16 (D0) wired to RST
+  SLEEP8266_keepFlashAwake(configuration.keepFlashAwake);
   ESP.deepSleep((uint64_t)sec * 1000000ULL);
   #else
   esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);

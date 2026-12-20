@@ -131,6 +131,10 @@ static void registerBaseSettings(CSettings &s) {
     " Waking needs GPIO16 (D0) wired to RST."
     #endif
     , CONFIG_isValidSleep);
+  #ifdef ESP8266
+  s.addBool("keepFlashAwake", "Keep the flash chip on in deep sleep", &configuration.keepFlashAwake, true,
+    "Many boards never wake up if it's powered down. Turning this off saves some microamps on those that do.");
+  #endif
   #endif
 
   #ifdef LORIINI_MQTT
