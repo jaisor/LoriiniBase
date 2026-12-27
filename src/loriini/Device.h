@@ -39,7 +39,8 @@ public:
   CDevice();
   virtual ~CDevice();
 
-  // First thing in setup(): latch battery power on and silence the buzzer (boards that have them)
+  // First thing in setup(): latch battery power on and silence the buzzer and amplifier (boards that
+  // have them)
   static void initHardware();
 
   void begin();
@@ -69,7 +70,7 @@ public:
   // Brief overlay message on the display, e.g. "Saved" or "Powering off"
   void showMessage(const char *message, unsigned long durationMs = 3000);
 
-  #ifdef PWR_SYS_EN
+  #ifdef LORIINI_POWER_OFF
   void powerOff();
   #endif
 

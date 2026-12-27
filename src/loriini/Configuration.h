@@ -23,17 +23,23 @@
 #if !defined(LORIINI_NO_SCREEN) && !defined(LORIINI_HEADLESS)
   #define LORIINI_SCREEN      // On-board LCD
 #endif
-#if !defined(LORIINI_NO_BUZZER) && defined(BUZZER_PIN)
-  #define LORIINI_BUZZER      // On-board passive buzzer, button sounds
+#if !defined(LORIINI_NO_BUZZER) && (defined(BUZZER_PIN) || defined(CODEC_I2C_ADDR))
+  #define LORIINI_BUZZER      // Button sounds, on the board's passive buzzer or its speaker
+  #ifndef BUZZER_PIN
+    #define LORIINI_SPEAKER   // They play on the speaker, through the ES8311 codec
+  #endif
 #endif
 #if !defined(LORIINI_NO_TOUCH) && !defined(LORIINI_HEADLESS)
-  #define LORIINI_TOUCH       // CST816T touch panel
+  #define LORIINI_TOUCH       // Touch panel (CST816T, CST820 or FT3168)
 #endif
-#if defined(BOOT_BUTTON_PIN) && defined(PWR_SYS_OUT)
+#if defined(BOOT_BUTTON_PIN) && (defined(PWR_SYS_OUT) || defined(EXIO_PWR_BUTTON))
   #define LORIINI_BUTTONS     // BOOT and PWR buttons
 #endif
-#if defined(BAT_ADC_PIN)
+#if defined(BAT_ADC_PIN) || defined(PMU_I2C_ADDR)
   #define LORIINI_BATTERY     // Battery voltage
+#endif
+#if defined(PWR_SYS_EN) || defined(PMU_I2C_ADDR)
+  #define LORIINI_POWER_OFF   // Holding PWR switches the board off (power latch or power management IC)
 #endif
 #if defined(LORIINI_WIFI) && !defined(LORIINI_NO_WEB_LOGGING)
   #define LORIINI_WEB_LOGGING // Recent log lines at http://<device_ip>/log
@@ -132,6 +138,7 @@
   #define SCREEN_BRIGHTNESS 80      // Backlight percent on factory reset
   #define SCREEN_MIN_BRIGHTNESS 5   // Lowest value allowed (0 would look like a dead device)
   #define SCREEN_SAFE_INSET 14      // Side margin for panels; corners are rounded (~43px radius) so keep text centered
+                                    // (UI pixels, which on a scaled panel are bigger, Board.h)
 #endif
 
 #define BUZZER_VOLUME 50            // Percent on factory reset, 0 mutes

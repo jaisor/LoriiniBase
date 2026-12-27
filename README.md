@@ -7,8 +7,11 @@
 </p>
 
 The shared firmware base of the **Loriini family of gadgets**: a PlatformIO library (Arduino-ESP32 core 3.x)
-for the [Waveshare ESP32-S3-Touch-LCD-1.69](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69). It brings the
-board up and gives a gadget everything except what makes it that gadget:
+for the [Waveshare ESP32-S3-Touch-LCD-1.69](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69) and the
+Waveshare 1.8" AMOLED boards, [ESP32-S3-Touch-AMOLED-1.8](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8)
+and [ESP32-C5-Touch-AMOLED-1.8](https://docs.waveshare.net/ESP32-C5-Touch-AMOLED-1.8) (see
+[AMOLED boards](#amoled-boards)). It brings the board up and gives a gadget everything except what makes it that
+gadget:
 
 - power latch and power off, battery level, both buttons (click / double click / long press) and button sounds
 - the 240x280 LCD with a state-driven UI: boot screen, WiFi setup screen, a status bar over a carousel of pages
@@ -51,7 +54,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.0.0
+     https://github.com/jaisor/LoriiniBase.git#v1.1.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -115,7 +118,7 @@ include path, so the base is compiled with the same options. All optional.
 | `LORIINI_MQTT_INTERVAL_SEC` | `10` | Default publish interval |
 | `LORIINI_SETTINGS_NAMESPACE` | `"loriini"` | NVS namespace of all settings, at most 15 characters |
 | `LORIINI_AP_PASSWORD` | `"password123"` | Setup access point password |
-| `LORIINI_NO_WIFI`, `LORIINI_NO_SCREEN`, `LORIINI_NO_TOUCH`, `LORIINI_NO_BUZZER`, `LORIINI_NO_WEB_LOGGING`, `LORIINI_NO_MQTT`, `LORIINI_NO_DEEP_SLEEP` | | Leave a base feature out |
+| `LORIINI_NO_WIFI`, `LORIINI_NO_SCREEN`, `LORIINI_NO_TOUCH`, `LORIINI_NO_BUZZER` (button sounds, on the speaker too), `LORIINI_NO_WEB_LOGGING`, `LORIINI_NO_MQTT`, `LORIINI_NO_DEEP_SLEEP` | | Leave a base feature out |
 | `LORIINI_HEADLESS` | | A board without the screen ([Headless boards](#headless-boards)); a build flag in the environment, not here |
 | `LORIINI_NO_CLOCK_PAGE` | | Leave the Clock page out of the carousel |
 | `LORIINI_LOG_LEVEL` | `LOG_LEVEL_VERBOSE` | Serial log level; `-D DISABLE_LOGGING` as a build flag turns logging off |
@@ -133,7 +136,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.0.0
+  https://github.com/jaisor/LoriiniBase.git#v1.1.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =
@@ -313,6 +316,38 @@ while it resets enters download mode.
 
 On battery, press **PWR** to switch on; the firmware latches power on at boot and ignores that first press. Hold
 **PWR** for 3 seconds to switch off (on USB power the board keeps running); on the way it goes home at 0.7s.
+
+## AMOLED boards
+
+Two boards with the same screen and chips, each with an environment in
+[examples/Minimal](examples/Minimal/platformio.ini):
+
+| Board | Build flag | Environment | SDA | SCL |
+|---|---|---|---|---|
+| [ESP32-S3-Touch-AMOLED-1.8](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8) | `WAVESHARE_ESP32S3_TOUCH_AMOLED_18` | `waveshare_s3_amoled18` | 15 | 14 |
+| [ESP32-C5-Touch-AMOLED-1.8](https://docs.waveshare.net/ESP32-C5-Touch-AMOLED-1.8) | `WAVESHARE_ESP32C5_TOUCH_AMOLED_18` | `waveshare_c5_amoled18` | 8 | 9 |
+
+They differ from the LCD board in:
+
+- **Screen:** a 368x448 AMOLED on QSPI. The UI is laid out for 240 pixels across, so it is drawn at 240x292 (the
+  panel's aspect ratio) and scaled up 23/15 on the way to the panel, smoothed; touch positions are scaled back.
+  Gadgets keep drawing in `LCD_WIDTH` x `LCD_HEIGHT` (240x292 here). Brightness is a panel command.
+- **Two revisions of the S3 board**, told apart at boot by the touch chip that answers: V1 (SH8601 panel, FT3168
+  touch at 0x38) and V2 (CO5300 panel, CST820 touch at 0x15, shipped since May 2026). `BOARD_revision()` says
+  which. The C5 board has the V2's panel and touch.
+- **Chips behind the I2C bus** ([BoardIO.h](src/loriini/BoardIO.h)): a TCA9554 I/O expander resets and powers the
+  panel and touch and reads PWR, and an AXP2101 keeps the board on, measures the battery and switches it off.
+  Gadgets that scan the bus for their own chips skip `BOARD_isOnboardI2C()` addresses (the V1 touch chip is at
+  the AHT sensors' 0x38).
+- **Power:** press PWR to switch on; there is no latch to hold. Holding it 3 seconds switches off through the
+  AXP2101, which also switches off by itself after a longer hold. It charges the battery too: on V1 boards the
+  firmware sets 200mA and 4.2V, the others keep the chip's own settings.
+- **Speaker instead of a buzzer:** button sounds and gadgets' `playNotes()` play as sine waves through the ES8311
+  codec, with the same volume setting. The amplifier takes a moment to start, so it is switched on as a
+  button or the screen is pressed, and off a second after the last press or sound. The microphone, microSD slot, RTC and IMU aren't used.
+
+Sensors and other I2C chips go on the SDA and SCL pads, shared with the board's own chips: 0x15, 0x18, 0x20, 0x34,
+0x51 and 0x6B are taken, and on a V1 board 0x38 too, so an AHT10 / AHT20 sensor can't be used there.
 
 ## Upgrading from the copy-the-repository base
 

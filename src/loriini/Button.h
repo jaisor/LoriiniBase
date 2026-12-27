@@ -28,6 +28,8 @@ class CButton {
 
 public:
   CButton(uint8_t pin, uint8_t mode = INPUT_PULLUP, bool activeLow = true);
+  // A button read through a function (true = pressed), e.g. one on an I/O expander
+  explicit CButton(bool (*reader)());
 
   // A button that is already down here (e.g. PWR, which powers the board on) is ignored until released
   void begin();
@@ -42,6 +44,7 @@ private:
   uint8_t pin;
   uint8_t mode;
   bool activeLow;
+  bool (*reader)();         // Instead of the pin when set
 
   bool raw;                 // Last reading
   unsigned long tsRawChange;
@@ -53,5 +56,5 @@ private:
   uint8_t clicks;           // Short presses waiting for the double click window
   bool longFired;
 
-  bool read() const { return digitalRead(pin) == (activeLow ? LOW : HIGH); }
+  bool read() const { return reader ? reader() : digitalRead(pin) == (activeLow ? LOW : HIGH); }
 };

@@ -71,6 +71,9 @@ private:
   CDevice &device;
   Arduino_DataBus *bus;
   Arduino_GFX *panel;
+  #ifndef LCD_BL
+  Arduino_OLED *oled = nullptr;   // The panel, which sets its own brightness (no backlight)
+  #endif
   Arduino_Canvas *canvas;   // Full-screen framebuffer (in PSRAM), flushed to the panel after each draw
   bool ready;
 

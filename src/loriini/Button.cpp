@@ -19,12 +19,19 @@ const char* buttonEventToString(ButtonEvent event) {
 }
 
 CButton::CButton(uint8_t pin, uint8_t mode, bool activeLow)
-: pin(pin), mode(mode), activeLow(activeLow), raw(false), tsRawChange(0), stable(false), ignoreUntilReleased(false),
-  tsPress(0), tsRelease(0), clicks(0), longFired(false) {
+: pin(pin), mode(mode), activeLow(activeLow), reader(nullptr), raw(false), tsRawChange(0), stable(false),
+  ignoreUntilReleased(false), tsPress(0), tsRelease(0), clicks(0), longFired(false) {
+}
+
+CButton::CButton(bool (*reader)())
+: CButton((uint8_t)0) {
+  this->reader = reader;
 }
 
 void CButton::begin() {
-  pinMode(pin, mode);
+  if (!reader) {
+    pinMode(pin, mode);
+  }
   raw = stable = read();
   tsRawChange = millis();
   ignoreUntilReleased = stable;

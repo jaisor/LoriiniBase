@@ -25,6 +25,12 @@ jobs:
           - name: life
             example: Life       # Conway's Game of Life, free ElegantOTA
             artifact: true
+          - name: amoled
+            example: Minimal
+            env: waveshare_s3_amoled18   # Waveshare ESP32-S3-Touch-AMOLED-1.8
+          - name: amoled-c5
+            example: Minimal
+            env: waveshare_c5_amoled18   # Waveshare ESP32-C5-Touch-AMOLED-1.8
           - name: headless-esp32c3
             example: Minimal
             env: esp32c3        # LORIINI_HEADLESS: no screen, deep sleep

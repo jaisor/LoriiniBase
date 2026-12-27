@@ -28,9 +28,10 @@ const char* touchEventToString(TouchEvent event);
 #define TOUCH_DOUBLE_TAP_MS  350   // Max gap from the first tap's lift to the second tap's lift
 #define TOUCH_LONG_PRESS_MS  700
 
-// CST816T capacitive touch on the shared I2C bus. Polled from the loop: the chip's auto-sleep is
-// turned off so its registers can be read any time. Gestures are worked out from the start and end
-// points of each touch rather than the chip's own gesture codes, so the thresholds above apply.
+// Capacitive touch on the shared I2C bus: CST816T (LCD board), CST820 or FT3168 (AMOLED board, at
+// TOUCH_I2C_ADDR_ALT). Polled from the loop: the chip is kept from sleeping so its registers can be read
+// any time. Gestures are worked out from the start and end points of each touch rather than the chip's
+// own gesture codes, so the thresholds above apply. Positions are in UI pixels (LCD_WIDTH x LCD_HEIGHT).
 class CTouch {
 
 public:
@@ -53,6 +54,7 @@ public:
 
 private:
   bool ready;
+  uint8_t address;          // The chip that answered
   unsigned long tsPoll;
   uint8_t readErrors;
 

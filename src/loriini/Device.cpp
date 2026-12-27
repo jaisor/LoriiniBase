@@ -3,6 +3,7 @@
 #include <Wire.h>
 
 #include "loriini/Device.h"
+#include "loriini/BoardIO.h"
 #ifdef LORIINI_SCREEN
   #include "loriini/display/Display.h"
 #endif
@@ -43,14 +44,24 @@ void CDevice::initHardware() {
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
   #endif
+  #ifdef PA_CTRL
+  // Speaker amplifier off until a sound plays: an idle amplifier can hiss
+  pinMode(PA_CTRL, OUTPUT);
+  digitalWrite(PA_CTRL, LOW);
+  #endif
 }
 
 CDevice::CDevice()
 : _state(DeviceState::INITIALIZING), bootProgress(0), network{}, batteryVoltage(0), revision(0),
   tsBattery(0), powerOffRequested(false), powerHoldHandled(false), tsPowerOff(0), restartRequested(false), tsRestart(0)
   #ifdef LORIINI_BUTTONS
-  // Both have external pull-ups and read low when pressed. BOOT is a strapping pin, which only matters at reset.
+  // BOOT has an external pull-up and reads low when pressed; it is a strapping pin, which only matters
+  // at reset. PWR reads low when pressed on the LCD board, and through the I/O expander on the AMOLED.
+  #ifdef PWR_SYS_OUT
   , buttons{ CButton(BOOT_BUTTON_PIN, INPUT_PULLUP), CButton(PWR_SYS_OUT, INPUT) }
+  #else
+  , buttons{ CButton(BOOT_BUTTON_PIN, INPUT_PULLUP), CButton(BOARD_powerButtonPressed) }
+  #endif
   #endif
   {
   #ifdef LORIINI_SCREEN
@@ -66,19 +77,23 @@ CDevice::~CDevice() {
 }
 
 void CDevice::begin() {
+  // Shared I2C bus: the board's own chips (on the AMOLED board the display's reset and power too) and
+  // touch now, external chips later
+  Wire.begin(I2C_SDA, I2C_SCL);
+  Wire.setClock(I2C_HZ);
+  BOARD_begin();
   #ifdef LORIINI_BATTERY
+  #ifdef BAT_ADC_PIN
   analogReadResolution(12);
+  #endif
   readBattery();
   #endif
   #ifdef LORIINI_SCREEN
   display->begin();
   #endif
   #ifdef LORIINI_BUZZER
-  buzzer.begin();  // After the backlight PWM, see CBuzzer
+  buzzer.begin();  // After the backlight PWM and BOARD_begin(), see CBuzzer
   #endif
-  // Shared I2C bus: touch now, IMU, RTC and external chips later
-  Wire.begin(I2C_SDA, I2C_SCL);
-  Wire.setClock(I2C_HZ);
   #ifdef LORIINI_TOUCH
   touch.begin();
   #endif
@@ -201,11 +216,19 @@ uint8_t CDevice::getBatteryPercent() const {
 
 void CDevice::readBattery() {
   tsBattery = millis();
+  #ifdef BAT_ADC_PIN
   uint32_t mv = 0;
   for (uint8_t i = 0; i < 8; i++) {
     mv += analogReadMilliVolts(BAT_ADC_PIN);
   }
   float v = (mv / 8.0f) * BAT_ADC_MULTIPLIER / 1000.0f;
+  #else
+  float v = BOARD_batteryVoltage();
+  if (isnan(v)) {
+    Log.warningln("Battery voltage couldn't be read");
+    return;   // Keep the last one: 0 V would show and publish as an empty battery
+  }
+  #endif
   if (fabsf(v - batteryVoltage) >= 0.05f) {
     changed();
   }
@@ -242,6 +265,11 @@ void CDevice::handleButtons() {
     pressed |= buttons[i].isPressed();
   }
   const bool drop = inputActivity(pressed);
+  #ifdef LORIINI_BUZZER
+  if (pressed && !drop) {
+    buzzer.prepare();
+  }
+  #endif
   for (uint8_t i = 0; i < (uint8_t)ButtonId::COUNT; i++) {
     if (events[i] == ButtonEvent::NONE) continue;
     if (drop) {
@@ -251,6 +279,7 @@ void CDevice::handleButtons() {
     }
   }
 
+  #ifdef LORIINI_POWER_OFF
   // Holding PWR switches off, on top of the long press event it reports first
   CButton &power = buttons[(uint8_t)ButtonId::POWER];
   if (!power.isPressed()) {
@@ -259,6 +288,7 @@ void CDevice::handleButtons() {
     powerHoldHandled = true;
     powerOff();
   }
+  #endif
 }
 
 void CDevice::onButton(ButtonId id, ButtonEvent event) {
@@ -287,6 +317,11 @@ void CDevice::handleTouch() {
   #endif
   TouchEvent event = touch.loop();
   const bool drop = inputActivity(touch.isTouched());
+  #ifdef LORIINI_BUZZER
+  if (touch.isTouched() && !drop) {
+    buzzer.prepare();
+  }
+  #endif
   if (event == TouchEvent::NONE) return;
   if (drop) {
     Log.verboseln("Touch %s (woke the screen)", touchEventToString(event));
@@ -312,14 +347,18 @@ void CDevice::handleTouch() {
 }
 
 void CDevice::handlePowerOff() {
-  #ifdef PWR_SYS_EN
+  #ifdef LORIINI_POWER_OFF
   if (powerOffRequested && millis() - tsPowerOff > POWER_OFF_DELAY_MS) {
+    // If the board keeps running (USB power on the LCD board), it can be switched off again later
+    powerOffRequested = false;
+    #ifdef PWR_SYS_EN
     Log.noticeln("Releasing power latch");
     digitalWrite(PWR_SYS_EN, LOW);
-    // On USB power the board keeps running; let it be switched off again later
-    powerOffRequested = false;
     delay(500);
     digitalWrite(PWR_SYS_EN, HIGH);
+    #else
+    BOARD_powerOff();
+    #endif
   }
   #endif
 }
@@ -343,7 +382,7 @@ void CDevice::forgetWifi() {
 }
 #endif
 
-#ifdef PWR_SYS_EN
+#ifdef LORIINI_POWER_OFF
 void CDevice::powerOff() {
   Log.noticeln("Powering off");
   showMessage("Powering off", POWER_OFF_DELAY_MS + 1000);

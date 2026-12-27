@@ -2,6 +2,8 @@
 
 // Pin map of the target hardware, picked by a build flag in the gadget's platformio.ini:
 //   -D WAVESHARE_ESP32S3_TOUCH_LCD_169   the Waveshare board, with its screen, touch, buttons, buzzer
+//   -D WAVESHARE_ESP32S3_TOUCH_AMOLED_18 the Waveshare 1.8" AMOLED board, with its screen, touch, buttons
+//   -D WAVESHARE_ESP32C5_TOUCH_AMOLED_18 the same on an ESP32-C5 (dual band WiFi), with other pins
 //   -D LORIINI_HEADLESS                  any ESP32 / ESP8266 board, used through the web UI and MQTT
 //
 // Waveshare values from https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.69 ("new" board revision - the
@@ -9,7 +11,7 @@
 // latch pins, noted below).
 //
 // Code using a pin checks for its macro: no PWR_SYS_EN = no power latch, no BOOT_BUTTON_PIN = no
-// buttons, no BUZZER_PIN = no buzzer, no BAT_ADC_PIN = no battery.
+// buttons, no BUZZER_PIN or CODEC_I2C_ADDR = no sounds, no BAT_ADC_PIN = no battery.
 
 #if defined(WAVESHARE_ESP32S3_TOUCH_LCD_169)
 
@@ -56,6 +58,145 @@
   #define BAT_ADC_MULTIPLIER 3.0f
 
   // Free GPIOs on the extension header: 2, 3, 17, 18 (plus the I2C bus above)
+
+#elif defined(WAVESHARE_ESP32S3_TOUCH_AMOLED_18)
+
+  // Waveshare ESP32-S3-Touch-AMOLED-1.8, from https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8, its
+  // schematic and the Arduino demos' pin_config.h. Two revisions, told apart at boot by the touch chip
+  // (BoardIO.h): V1 has an SH8601 panel and FT3168 touch, V2 (shipped since May 2026) a CO5300 panel and
+  // CST820 touch.
+  #define BOARD_NAME "Waveshare ESP32-S3-Touch-AMOLED-1.8"
+
+  // 1.8" AMOLED, 368x448, QSPI (write only). Brightness is a panel command: there is no backlight pin.
+  // The UI is laid out for 240 pixels across, so it is drawn at 240x292 (the panel's aspect ratio) and
+  // scaled up 23/15 when sent to the panel; LCD_WIDTH / LCD_HEIGHT are the UI's size, PANEL_* the panel's.
+  #define LCD_CS    12
+  #define LCD_SCK   11
+  #define LCD_SDIO0 4
+  #define LCD_SDIO1 5
+  #define LCD_SDIO2 6
+  #define LCD_SDIO3 7
+  #define LCD_TE    13
+  #define PANEL_WIDTH  368
+  #define PANEL_HEIGHT 448
+  #define LCD_WIDTH  240
+  #define LCD_HEIGHT 292
+  #define LCD_SPI_HZ 40000000
+  #define LCD_CO5300_COL_OFFSET 16   // V2 panel (Waveshare's demos)
+
+  // Shared I2C bus: touch (CST820 0x15 or FT3168 0x38), TCA9554 I/O expander (0x20), AXP2101 power
+  // management (0x34), ES8311 audio codec (0x18), PCF85063 RTC (0x51), QMI8658 IMU (0x6B)
+  #define I2C_SDA   15
+  #define I2C_SCL   14
+  #define I2C_HZ 400000
+  #define TP_INT    21
+  #define TOUCH_I2C_ADDR     0x15    // CST820 (V2), CST816 registers
+  #define TOUCH_I2C_ADDR_ALT 0x38    // FT3168 (V1), the same coordinate registers
+  #define TOUCH_MIRROR_X 0
+  #define TOUCH_MIRROR_Y 0
+  #define IMU_I2C_ADDR   0x6B
+  #define RTC_I2C_ADDR   0x51
+  #define CODEC_I2C_ADDR 0x18
+
+  // TCA9554 I/O expander: resets, display power and the PWR button
+  #define EXPANDER_I2C_ADDR 0x20
+  #define EXIO_LCD_RESET  0
+  #define EXIO_LCD_POWER  1          // DSI_PWR_EN, high = on
+  #define EXIO_TP_RESET   2
+  #define EXIO_RTC_INT    3
+  #define EXIO_PWR_BUTTON 4          // High while PWR is pressed
+  #define EXIO_PMU_INT    5
+  #define EXIO_IMU_INT    6
+  #define EXIO_SD_CS      7
+  // What BOARD_begin() drives: the lines that are outputs, their levels during the reset pulse and after
+  #define EXIO_OUTPUTS       (bit(EXIO_LCD_RESET) | bit(EXIO_LCD_POWER) | bit(EXIO_TP_RESET))
+  #define EXIO_OUTPUTS_RESET 0
+  #define EXIO_OUTPUTS_ON    EXIO_OUTPUTS
+
+  // Power: an AXP2101 keeps the board on once PWR (or USB) has switched it on, so there is no latch to
+  // hold; it measures the battery and switches the board off on request. PWR also goes to its
+  // power-on input, which switches the board off by itself after a long hold.
+  #define PMU_I2C_ADDR 0x34
+  #define BOOT_BUTTON_PIN 0
+
+  // ES8311 codec (0x18) and speaker amplifier, for the button sounds (Speaker.cpp; the microphone and MCLK
+  // aren't used), microSD on SDMMC 1-bit
+  #define I2S_MCLK 16
+  #define I2S_BCLK 9
+  #define I2S_WS   45
+  #define I2S_DOUT 8     // To the codec
+  #define I2S_DIN  10    // From the codec
+  #define PA_CTRL  46    // Amplifier enable
+  #define SD_CLK   2
+  #define SD_CMD   1
+  #define SD_D0    3
+
+  // Free GPIOs on the test pads: 17, 18, 38-42 (plus the I2C bus above, on the header)
+
+#elif defined(WAVESHARE_ESP32C5_TOUCH_AMOLED_18)
+
+  // Waveshare ESP32-C5-Touch-AMOLED-1.8 (ESP32-C5HR8: 8MB quad PSRAM, 16MB flash), from the pin tables of
+  // https://docs.waveshare.net/ESP32-C5-Touch-AMOLED-1.8 (the English page isn't online yet) and the
+  // demos at https://gitee.com/waveshare/esp32-c5-touch-amoled-1.8. The S3 board's V2 hardware (CO5300
+  // panel, CST820 touch, the same I2C chips) on other pins; there is only one revision.
+  #define BOARD_NAME "Waveshare ESP32-C5-Touch-AMOLED-1.8"
+
+  // 1.8" AMOLED, 368x448, QSPI (write only), drawn at 240x292 and scaled up like on the S3 board above
+  #define LCD_CS    10
+  #define LCD_SCK   6      // Shared with the microSD slot, as SDIO0 (MOSI) and SDIO1 (MISO) are
+  #define LCD_SDIO0 7
+  #define LCD_SDIO1 2
+  #define LCD_SDIO2 5
+  #define LCD_SDIO3 4
+  #define LCD_TE    1
+  #define PANEL_WIDTH  368
+  #define PANEL_HEIGHT 448
+  #define LCD_WIDTH  240
+  #define LCD_HEIGHT 292
+  #define LCD_SPI_HZ 40000000
+  #define LCD_CO5300_COL_OFFSET 16
+
+  // Shared I2C bus: CST820 touch (0x15), TCA9554 I/O expander (0x20), AXP2101 power management (0x34),
+  // ES8311 audio codec (0x18), PCF85063 RTC (0x51), QMI8658 IMU (0x6B)
+  #define I2C_SDA   8
+  #define I2C_SCL   9
+  #define I2C_HZ 400000
+  #define TP_INT    3
+  #define TOUCH_I2C_ADDR 0x15
+  #define TOUCH_MIRROR_X 0
+  #define TOUCH_MIRROR_Y 0
+  #define IMU_I2C_ADDR   0x6B
+  #define RTC_I2C_ADDR   0x51
+  #define RTC_INT   0
+  #define CODEC_I2C_ADDR 0x18
+
+  // TCA9554 I/O expander: not the S3 board's order
+  #define EXPANDER_I2C_ADDR 0x20
+  #define EXIO_TP_RESET   0
+  #define EXIO_LCD_RESET  1
+  #define EXIO_SD_CS      2          // High: the card has to ignore the display's traffic on its pins
+  #define EXIO_PA_CTRL    3          // Speaker amplifier enable, high only around sounds and input
+  #define EXIO_PWR_BUTTON 4          // High while PWR is pressed
+  #define EXIO_PMU_INT    5
+  #define EXIO_IMU_INT    6
+  #define EXIO_IMU_INT2   7
+  #define EXIO_OUTPUTS       (bit(EXIO_TP_RESET) | bit(EXIO_LCD_RESET) | bit(EXIO_SD_CS) | bit(EXIO_PA_CTRL))
+  #define EXIO_OUTPUTS_RESET bit(EXIO_SD_CS)
+  #define EXIO_OUTPUTS_ON    (bit(EXIO_TP_RESET) | bit(EXIO_LCD_RESET) | bit(EXIO_SD_CS))
+
+  // Power: an AXP2101, as on the S3 board
+  #define PMU_I2C_ADDR 0x34
+  #define BOOT_BUTTON_PIN 28
+
+  // ES8311 codec, for the button sounds (Speaker.cpp). The microphone and MCLK aren't used: Waveshare's demo
+  // clocks the codec from BCLK as well
+  #define I2S_MCLK 27
+  #define I2S_BCLK 25
+  #define I2S_WS   24
+  #define I2S_DOUT 26    // To the codec
+  #define I2S_DIN  23    // From the codec
+
+  // Free GPIOs on the pads: 11 (TXD), 12 (RXD), plus the I2C bus above
 
 #elif defined(LORIINI_HEADLESS)
 
@@ -109,5 +250,11 @@
   #endif
 
 #else
-  #error "Unknown board - define WAVESHARE_ESP32S3_TOUCH_LCD_169 or LORIINI_HEADLESS (see platformio.ini) or add a pin map here"
+  #error "Unknown board - define WAVESHARE_ESP32S3_TOUCH_LCD_169, WAVESHARE_ESP32S3_TOUCH_AMOLED_18, WAVESHARE_ESP32C5_TOUCH_AMOLED_18 or LORIINI_HEADLESS (see platformio.ini) or add a pin map here"
+#endif
+
+// The panel's own size when the UI is drawn smaller and scaled up to it
+#if defined(LCD_WIDTH) && !defined(PANEL_WIDTH)
+  #define PANEL_WIDTH  LCD_WIDTH
+  #define PANEL_HEIGHT LCD_HEIGHT
 #endif

@@ -4,18 +4,17 @@
 
 #include <ArduinoLog.h>
 
-// LEDC picks a timer by frequency and resolution, and ledcWriteTone() retunes that timer. Attaching at
-// a frequency nothing else uses gives the buzzer a timer of its own, so tones never retune the
-// backlight's PWM. Keep notes off the backlight's 5 kHz for the same reason.
-#define BUZZER_IDLE_HZ 2000
-#define BUZZER_PWM_BITS 10
-#define BUZZER_MAX_DUTY 512   // 50%, the loudest a square wave gets
+#ifdef LORIINI_SPEAKER
+  #define CLICK_MS 30   // A sine wave this short is much fainter than the buzzer's square one
+#else
+  #define CLICK_MS 12
+#endif
 
 static const buzzer_note_t SOUND_CLICK[] = {
-  {3000, 12}
+  {3000, CLICK_MS}
 };
 static const buzzer_note_t SOUND_DOUBLE_CLICK[] = {
-  {3000, 12}, {0, 60}, {3800, 12}
+  {3000, CLICK_MS}, {0, 60}, {3800, CLICK_MS}
 };
 static const buzzer_note_t SOUND_LONG_PRESS[] = {
   {2200, 50}, {3200, 90}
@@ -34,8 +33,23 @@ static const struct { const buzzer_note_t *notes; uint8_t count; } SOUNDS[] = {
 #undef SOUND
 static_assert(sizeof(SOUNDS) / sizeof(SOUNDS[0]) == (size_t)BuzzerSound::COUNT, "SOUNDS out of sync with BuzzerSound");
 
+void CBuzzer::play(BuzzerSound sound) {
+  if (sound < BuzzerSound::COUNT) {
+    play(SOUNDS[(uint8_t)sound].notes, SOUNDS[(uint8_t)sound].count);
+  }
+}
+
+#ifndef LORIINI_SPEAKER   // Speaker.cpp has the rest then
+
+// LEDC picks a timer by frequency and resolution, and ledcWriteTone() retunes that timer. Attaching at
+// a frequency nothing else uses gives the buzzer a timer of its own, so tones never retune the
+// backlight's PWM. Keep notes off the backlight's 5 kHz for the same reason.
+#define BUZZER_IDLE_HZ 2000
+#define BUZZER_PWM_BITS 10
+#define BUZZER_MAX_DUTY 512   // 50%, the loudest a square wave gets
+
 CBuzzer::CBuzzer()
-: ready(false), timer(nullptr), notes(nullptr), count(0), index(0), playing(false), tsNoteEnd(0) {
+: ready(false), notes(nullptr), count(0), playing(false), timer(nullptr), index(0), tsNoteEnd(0) {
 }
 
 CBuzzer::~CBuzzer() {
@@ -62,12 +76,6 @@ void CBuzzer::begin() {
   }
   ready = true;
   Log.infoln("Buzzer initialized");
-}
-
-void CBuzzer::play(BuzzerSound sound) {
-  if (sound < BuzzerSound::COUNT) {
-    play(SOUNDS[(uint8_t)sound].notes, SOUNDS[(uint8_t)sound].count);
-  }
 }
 
 void CBuzzer::play(const buzzer_note_t *n, uint8_t c) {
@@ -119,5 +127,7 @@ void CBuzzer::onTimer(void *arg) {
   self->index++;
   self->startNote();
 }
+
+#endif
 
 #endif
