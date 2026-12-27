@@ -6,9 +6,12 @@
 
 void CExampleModule::addSettings(CSettings &settings) {
   settings.group("\xF0\x9F\xA7\xAA Example");   // test tube emoji: the fieldset on the Device page
+  settings.addBool("exGraphOnCard", "Graph on the card", &graphOnCard, true, "Show the graph in the page carousel");
+
+  settings.page("memory");   // From here on: on the module's own page (webPages()) instead
+  settings.group("Sampling");
   settings.addInt("exSampleSec", "Sample interval", &sampleSec, 1, 600, 5, "Seconds between free heap samples")
     .unitLabel("seconds");
-  settings.addBool("exGraphOnCard", "Graph on the card", &graphOnCard, true, "Show the graph in the page carousel");
 }
 
 void CExampleModule::begin(CDevice &device) {
@@ -59,6 +62,16 @@ void CExampleModule::webSetup(AsyncWebServer &server) {
     serializeJson(json, *response);
     request->send(response);
   });
+}
+
+// Shown at /memory and in the menu; the base adds the header, the title and the settings form
+std::vector<web_page_t> CExampleModule::webPages() {
+  return {
+    { "memory", "Memory \xF0\x9F\xA7\xAA", [this](CWebPage &page) {
+      page.printf("<p>Free heap <kbd>%u KB</kbd>, lowest <kbd>%u KB</kbd> of the last %u samples</p>\n",
+        (unsigned)latestKb(), (unsigned)lowestKb(), (unsigned)count());
+    } },
+  };
 }
 
 void CExampleModule::printStatusHtml(Print &out) {

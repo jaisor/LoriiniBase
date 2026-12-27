@@ -11,7 +11,7 @@ graph. Replace that with the gadget's own.
 ## Starting from this template
 
 1. In [platformio.ini](platformio.ini), `lib_deps`: replace `symlink://../..` (the Loriini Base checkout this
-   folder came from) with a release, `https://github.com/jaisor/LoriiniBase.git#v1.1.0`.
+   folder came from) with a release, `https://github.com/jaisor/LoriiniBase.git#v1.2.0`.
 2. In [include/loriini_config.h](include/loriini_config.h): the gadget's name (`LORIINI_DEVICE_NAME`) and its
    own settings namespace (`LORIINI_SETTINGS_NAMESPACE`).
 3. Rename or replace the example: [ExampleModule](src/ExampleModule.h) (the hardware / logic, its settings and
@@ -37,7 +37,7 @@ swap the two ElegantOTA lines in `lib_deps`, and remove the ElegantOTA Pro step 
 | | |
 |---|---|
 | [src/main.cpp](src/main.cpp) | Registers the gadget's modules, pages and Help sections with `Loriini`, then `Loriini.begin()` |
-| [src/ExampleModule.*](src/ExampleModule.cpp) | A `CModule`: settings, `begin()` / `loop()`, status page, `/api` and `/example` |
+| [src/ExampleModule.*](src/ExampleModule.cpp) | A `CModule`: settings, `begin()` / `loop()`, its web page (`/memory`), status page, `/api` and `/example` |
 | [src/ExamplePage.*](src/ExamplePage.cpp) | A `CPage`: its card in the carousel and its opened view |
 | [include/loriini_config.h](include/loriini_config.h) | Compile-time options, read by the base too |
 

@@ -10,7 +10,7 @@ class Preferences;
 // Persisted settings, the base's and a gadget's alike. Each setting points at the variable that holds
 // its value in RAM (the base's are in `configuration`, a gadget's wherever it likes) and takes care of
 // the rest: the default, validation, storage in NVS, the /config JSON export and import (under the same
-// key) and its field on the Device web page.
+// key) and its field on the Device web page, or on a page of the gadget's own (CModule::webPages()).
 //
 // A gadget registers its settings before Loriini.begin(), which loads them all:
 //   CSettings &s = Loriini.settings();
@@ -34,7 +34,7 @@ public:
   const char * const label;   // Web page
   const char * const help;    // Hint under the field on the web page, or nullptr
 
-  // Not on the Device page (it's set elsewhere, like the WiFi network on the WiFi page)
+  // Not on any page's settings form (it's set elsewhere, like the WiFi network on the WiFi page)
   CSetting& hidden() { web = false; return *this; }
   // Imported but never exported (e.g. a password); shown, if at all, without its value
   CSetting& secret() { exported = false; isSecret = true; return *this; }
@@ -42,6 +42,9 @@ public:
   bool isWeb() const { return web; }
   bool isExported() const { return exported; }
   const char* getGroup() const { return group; }
+  // The module's web page it's on (CSettings::page()), or nullptr for the Device page
+  const char* getPage() const { return page; }
+  bool isOnPage(const char *path) const;   // Has a field on that page; nullptr = the Device page
 
   virtual void setDefault() = 0;
   virtual void load(Preferences &prefs) = 0;          // Missing or invalid: the default
@@ -51,7 +54,7 @@ public:
   virtual bool fromJson(JsonVariantConst value, String &error) = 0;
   // A form field as posted (present = the field was in the request) into the JSON fromJson() takes
   virtual void formToJson(bool present, const String &arg, JsonObject json) const;
-  virtual void printField(Print &out) const = 0;      // Label and input, for the Device page
+  virtual void printField(Print &out) const = 0;      // Label and input, for the web page
 
 protected:
   bool isSecret = false;
@@ -62,6 +65,7 @@ protected:
 private:
   friend class CSettings;
   const char *group = nullptr;
+  const char *page = nullptr;
   bool web = true;
   bool exported = true;
 };
@@ -176,8 +180,12 @@ struct setting_choice_t {
 class CSettings {
 
 public:
-  // Settings added from now on go in a fieldset with this legend on the Device page
+  // Settings added from now on go in a fieldset with this legend
   void group(const char *legend) { currentGroup = legend; }
+  // Settings added from now on go on this page of the module's (web_page_t::path, Module.h) instead of
+  // the Device page (nullptr), without a group until the next group(). Every module starts on the Device page.
+  void page(const char *path) { currentPage = path; currentGroup = nullptr; }
+  const char* getPage() const { return currentPage; }
 
   CSetting& add(CSetting *setting);   // Owned
 
@@ -227,8 +235,9 @@ public:
   // Applies the settings present in json (unknown keys are ignored), all or nothing: if one isn't
   // valid, none change and error says which and why
   bool fromJson(JsonObjectConst json, String &error);
-  // The Device page's fieldsets, one per group, for the settings on it
-  void printForm(Print &out) const;
+  // A page's fieldsets, one per group, for the settings on it (nullptr = the Device page)
+  void printForm(Print &out, const char *page = nullptr) const;
+  bool hasPage(const char *page) const;   // Any setting on that page
 
   // Raw access to the namespace for the base's own bookkeeping (factory reset counter)
   uint8_t getByte(const char *nvsKey, uint8_t def);
@@ -237,6 +246,7 @@ public:
 private:
   std::vector<CSetting*> settings;
   const char *currentGroup = nullptr;
+  const char *currentPage = nullptr;
 };
 
 // The registry, with the base's settings already in it

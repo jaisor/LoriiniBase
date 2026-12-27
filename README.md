@@ -54,7 +54,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.1.0
+     https://github.com/jaisor/LoriiniBase.git#v1.2.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -90,9 +90,10 @@ Keep the registering quick: on battery the board only stays on once the power la
 | To add | Use |
 |---|---|
 | Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on `I2C_SDA` / `I2C_SCL` included: 11 / 10 on the Waveshare board), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printDashboardHtml()` (top of the status page), `printStatusHtml()` (status page), `printDeviceHtml()` (Device page), `statusJson()` (`/api`) |
+| Web pages | `webPages()` on the module returns its pages: path, title and what to print ([below](#web-pages-of-the-gadgets-own)) |
 | MQTT topics, Home Assistant entities | The module's MQTT hooks, run in the MQTT task: `mqttSample()`, `mqttConnected()`, `mqttPublish()`, `mqttReported()`, `mqttEntities()`, `mqttTelemetry()`; publish under `mqtt.topic()` and announce entities with `mqtt.publishDiscovery()` ([Mqtt.h](src/loriini/wifi/Mqtt.h)) |
 | Deep sleep | `keepAwake()` (a reason not to sleep yet, or nullptr) and `powerDown()` (before sleeping) on the module |
-| Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset) and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
+| Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset), or on a page of the gadget's own (`page()`), and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
 | Pages that come and go | A `CPageGroup` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPageGroup()`, e.g. one page per sensor found: when its revision moves the home screen asks it for the new list, keeps the page being shown, and deletes the pages left out |
 | Carousel pages | A `CPage` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPage()`; they come before Clock, Settings and Help, and the first is home. Pages follow the button convention in Page.h (the Help page explains it); there are no titles or button hints on screen. Opened, a page draws under the status bar, or over the whole screen if `isFullScreen()`; `wantsDoubleTap()` gets it double taps (taps then wait out the double tap window). |
 | Help | A static `help_section_t` ([HelpPage.h](src/loriini/display/pages/HelpPage.h)) with `Loriini.addHelpSection()`; shown after "Pages" and "Inside a page" |
@@ -103,6 +104,37 @@ Keep the registering quick: on battery the board only stays on once the power la
 Drawing helpers (palette, fonts, status bar, values with units, graphs, level bars, `<` `>` buttons) are in
 [UI.h](src/loriini/display/UI.h). [CLAUDE.md](CLAUDE.md) has the details and the rules (what may run on the web
 server's task, the fonts' character set, the rounded corners).
+
+### Web pages of the gadget's own
+
+A module can have web pages that look like the base's: the base prints the header with the menu, the title and the
+footer, adds the page to the menu, and runs the form for the settings on it.
+
+```cpp
+void CEyes::addSettings(CSettings &settings) {
+  settings.page("eyes");       // These go on /eyes instead of the Device page
+  settings.group("Displays");
+  settings.addInt("eyeBrightness", "Brightness", &brightness, 5, 100, 100).slider("%");
+}
+
+std::vector<web_page_t> CEyes::webPages() {
+  return {
+    { "eyes", "Eyes", [this](CWebPage &page) {   // Above the settings; nullptr if there is nothing else
+      page.printf("<p>Looking at %d, %d</p>", x, y);
+      page.printStatic(htmlEyesScript);          // Fixed text, PROGMEM on the ESP8266
+    } },
+  };
+}
+```
+
+- The path is letters, digits, `-` and `_`, and none of the base's own. One that can't be used is logged and left out.
+- Settings on a page are saved like the Device page's: checked, all or nothing, without a reboot, and they stay in
+  `/config`. The module reads its variables in `loop()` to act on a change.
+- For buttons and live data, add routes in `webSetup()` (`/eyes/look`) and call them from the page's script with
+  relative addresses (`fetch('eyes/look')`). A form of the page's own must not have a `method`: that marks the settings
+  form.
+- `print` runs on the web server's task: read from the module, but leave hardware to `loop()`. Put anything typed in
+  by a user or downloaded through `HTML_escape()`.
 
 ### Compile-time options
 
@@ -136,7 +168,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.1.0
+  https://github.com/jaisor/LoriiniBase.git#v1.2.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =

@@ -243,6 +243,44 @@ void CWifiManager::listen() {
   CONFIG_applyTimezone();
 }
 
+// The modules' own pages, leaving out those that can't be served
+void CWifiManager::collectPages() {
+  static const char* const BASE_PAGES[] = {
+    "wifi", "device", "mqtt", "update", "config", "api", "log", "reboot", "factory_reset"
+  };
+  for (CModule *m : modules) {
+    for (const web_page_t &p : m->webPages()) {
+      bool ok = p.path && *p.path && p.title;
+      for (const char *c = p.path; ok && *c; c++) {
+        ok = isalnum((unsigned char)*c) || *c == '-' || *c == '_';   // Goes into links as it is
+      }
+      for (const char *taken : BASE_PAGES) {
+        ok = ok && strcmp(p.path, taken);
+      }
+      for (const web_page_t &other : pages) {
+        ok = ok && strcmp(p.path, other.path);
+      }
+      if (!ok) {
+        Log.errorln("Module %s: web page '%s' has no title, or its path isn't valid or is taken - ignored", m->getName(),
+          p.path ? p.path : "");
+        continue;
+      }
+      pages.push_back(p);
+      pagesMenu += String("<li><a href=\"") + p.path + "\">" + HTML_escape(p.title) + "</a></li>";
+    }
+  }
+
+  for (CSetting *s : CONFIG_settings().all()) {
+    bool found = !s->getPage();
+    for (const web_page_t &p : pages) {
+      found = found || !strcmp(s->getPage(), p.path);
+    }
+    if (!found) {
+      Log.warningln("Setting '%s' is on web page '%s', which no module has: it's only in /config", s->key, s->getPage());
+    }
+  }
+}
+
 // Runs once. The server listens on any address, so it keeps working across WiFi drops; restarting it
 // on reconnect fails to bind port 80 while earlier connections are still open or in TIME_WAIT.
 void CWifiManager::startServer() {
@@ -262,6 +300,13 @@ void CWifiManager::startServer() {
   // The modules' routes first: a handler also matches the paths under its own (/api takes /api/x)
   for (CModule *m : modules) {
     m->webSetup(*server);
+  }
+  collectPages();
+  for (const web_page_t &p : pages) {
+    // Only the path itself, so the paths under it stay free
+    server->on(AsyncURIMatcher::exact(String("/") + p.path),
+      CONFIG_settings().hasPage(p.path) ? HTTP_GET | HTTP_POST : HTTP_GET,
+      [this, &p](AsyncWebServerRequest *request) { handlePage(request, p); });
   }
 
   // Web
@@ -737,28 +782,60 @@ void CWifiManager::handleWifi(AsyncWebServerRequest *request) {
   }
 }
 
+void CWifiManager::handleSettingsForm(AsyncWebServerRequest *request, const char *page) {
+  // The form's fields, as the JSON the settings take. Only that page's: a switch that's missing from the
+  // form counts as off
+  JsonDocument doc;
+  JsonObject json = doc.to<JsonObject>();
+  for (CSetting *s : CONFIG_settings().all()) {
+    if (s->isOnPage(page)) {
+      s->formToJson(request->hasArg(s->key), request->arg(s->key), json);
+    }
+  }
+  String error;
+  if (!applySettings(json, error)) {
+    sendError(request, error);
+    return;
+  }
+  Log.infoln("Settings of the %s page saved, name: %s", page ? page : "device", configuration.name);
+
+  AsyncResponseStream *response = request->beginResponseStream("text/plain; charset=UTF-8", 64);
+  response->print("OK");
+  request->send(response);
+}
+
+void CWifiManager::printSettingsForm(CWebPage &p, const char *page) {
+  p.printTemplate(htmlSettingsForm, page ? page : "device");
+  CONFIG_settings().printForm(p, page);
+  p.printStatic(htmlSettingsFormEnd);
+}
+
+// A module's own page
+void CWifiManager::handlePage(AsyncWebServerRequest *request, const web_page_t &p) {
+  Log.traceln("handlePage %s: %s", p.path, request->methodToString());
+
+  if (request->method() == HTTP_POST) {
+    handleSettingsForm(request, p.path);
+    return;
+  }
+  CWebPage page;
+  printHTMLTop(page);
+  page.printf("<h3>%s</h3>\n", HTML_escape(p.title).c_str());
+  if (p.print) {
+    p.print(page);
+  }
+  if (CONFIG_settings().hasPage(p.path)) {
+    printSettingsForm(page, p.path);
+  }
+  printHTMLBottom(page);
+  page.send(request, "text/html; charset=UTF-8");
+}
+
 void CWifiManager::handleDevice(AsyncWebServerRequest *request) {
   Log.traceln("handleDevice: %s", request->methodToString());
 
   if (request->method() == HTTP_POST) {
-    // The form's fields, as the JSON the settings take
-    JsonDocument doc;
-    JsonObject json = doc.to<JsonObject>();
-    for (CSetting *s : CONFIG_settings().all()) {
-      if (s->isWeb()) {
-        s->formToJson(request->hasArg(s->key), request->arg(s->key), json);
-      }
-    }
-    String error;
-    if (!applySettings(json, error)) {
-      sendError(request, error);
-      return;
-    }
-    Log.infoln("Device settings saved, name: %s", configuration.name);
-
-    AsyncResponseStream *response = request->beginResponseStream("text/plain; charset=UTF-8", 64);
-    response->print("OK");
-    request->send(response);
+    handleSettingsForm(request, nullptr);
   } else {
     char memory[80];
     if (CONFIG_getPsramSize()) {
@@ -777,8 +854,7 @@ void CWifiManager::handleDevice(AsyncWebServerRequest *request) {
     for (CModule *m : modules) {
       m->printDeviceHtml(page);
     }
-    page.printStatic(htmlDeviceForm);
-    CONFIG_settings().printForm(page);
+    printSettingsForm(page, nullptr);
     page.printTemplate(htmlDeviceBottom, HTML_escape(configuration.name).c_str());
     page.printStatic(htmlDeviceScript);
     printHTMLBottom(page);
@@ -1075,7 +1151,7 @@ void CWifiManager::printHTMLTop(CWebPage &p) {
     mqttStatusHtml().c_str(),
     (int)(sec / 3600), (int)((sec / 60) % 60), (int)(sec % 60),
     name.c_str(), LORIINI_PRODUCT_NAME,
-    menu
+    pagesMenu.c_str(), menu
   );
 }
 

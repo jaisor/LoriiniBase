@@ -64,8 +64,8 @@ const char htmlTopScript[] PROGMEM = R"=====(
   </head>
 )=====";
 
-// SSID, signal %, MQTT status (HTML, may be empty), uptime h, m, s, name, product, menu items after
-// Device (HTML)
+// SSID, signal %, MQTT status (HTML, may be empty), uptime h, m, s, name, product, the modules' menu
+// items (HTML), menu items after Device (HTML)
 const char htmlHeader[] PROGMEM = R"=====(
   <body>
     <header class="container">
@@ -83,6 +83,7 @@ const char htmlHeader[] PROGMEM = R"=====(
           <details class="dropdown">
             <summary>⚙️</summary>
             <ul dir="rtl">
+              %s
               <li><a href="wifi">WiFi 🛜</a></li>
               <li><a href="device">Device 📟</a></li>
               %s
@@ -228,8 +229,8 @@ const char htmlWifiScript[] PROGMEM = R"=====(
       </script>
 )=====";
 
-// board, chip model, revision, memory (HTML), MAC, base version; then the modules' fieldsets, the form's
-// opening tag (htmlDeviceForm) and the settings' fieldsets
+// board, chip model, revision, memory (HTML), MAC, base version; then the modules' fieldsets, the settings
+// form (htmlSettingsForm, the fieldsets, htmlSettingsFormEnd) and htmlDeviceBottom
 const char htmlDeviceTop[] PROGMEM = R"=====(
       <h3>Device Settings</h3>
       <fieldset>
@@ -246,15 +247,19 @@ const char htmlDeviceTop[] PROGMEM = R"=====(
       </fieldset>
 )=====";
 
+// page path; the settings' fieldsets follow, then htmlSettingsFormEnd. The Device page's and the modules' pages'
+const char htmlSettingsForm[] PROGMEM = R"=====(
+      <form method='POST' action='%s' enctype='application/x-www-form-urlencoded' delay='500'>
+)=====";
+
 // Plain text, not a template
-const char htmlDeviceForm[] PROGMEM = R"=====(
-      <form method='POST' action='device' enctype='application/x-www-form-urlencoded' delay='500'>
+const char htmlSettingsFormEnd[] PROGMEM = R"=====(
+        <button type='submit' value='Submit'>Save</button>
+      </form>
 )=====";
 
 // export file name
 const char htmlDeviceBottom[] PROGMEM = R"=====(
-        <button type='submit' value='Submit'>Save</button>
-      </form>
       <h3>Backup</h3>
       <fieldset>
         <legend><strong>💾 Configuration file</strong></legend>

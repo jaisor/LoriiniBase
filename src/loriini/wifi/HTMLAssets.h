@@ -19,7 +19,8 @@ extern const char htmlMainFooter[];   // Plain text, not a template
 extern const char htmlWifi[];
 extern const char htmlWifiScript[];   // Plain text
 extern const char htmlDeviceTop[];
-extern const char htmlDeviceForm[];   // Plain text, not a template
+extern const char htmlSettingsForm[];
+extern const char htmlSettingsFormEnd[];   // Plain text, not a template
 extern const char htmlDeviceBottom[];
 extern const char htmlDeviceScript[]; // Plain text
 #ifdef LORIINI_MQTT

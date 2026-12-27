@@ -1,12 +1,22 @@
 #pragma once
 
 #include <functional>
+#include <vector>
 #include "loriini/Configuration.h"
 #include "loriini/Settings.h"
 
 #ifdef LORIINI_WIFI
   #include <ArduinoJson.h>
   class AsyncWebServer;
+  class CWebPage;
+
+// A web page of a module's own (CModule::webPages()), at /<path>. The base prints everything around it:
+// the header, the title, the form for the settings registered on it (CSettings::page()), and the footer.
+struct web_page_t {
+  const char *path;     // Letters, digits, '-' and '_', and not one of the base's pages. No slashes.
+  const char *title;    // Heading and menu entry, e.g. "Sensors", plain text. Both have to stay put (literals).
+  std::function<void(CWebPage &page)> print;   // What's above the settings (WebPage.h), or nullptr for only those
+};
 #endif
 #ifdef LORIINI_MQTT
   class CMqtt;
@@ -39,6 +49,10 @@ public:
   // Extra routes, once, before the server starts and before the base's own routes, so a module's
   // /api/something isn't taken by the base's /api (whose handler matches the paths under it)
   virtual void webSetup(AsyncWebServer &server) {}
+  // Pages of the module's own, in the menu above the base's. Asked for once, when the server starts,
+  // after webSetup(). Links and requests on them are relative ("eyes/look", "api"), and forms of their
+  // own have no method attribute, which marks the settings form
+  virtual std::vector<web_page_t> webPages() { return {}; }
   virtual void printDashboardHtml(Print &out) {}     // Top of the status page (/), above the status
   virtual void printStatusHtml(Print &out) {}        // Fieldsets on the status page, after the base's
   virtual void printDeviceHtml(Print &out) {}        // Fieldsets on the Device page, above the settings

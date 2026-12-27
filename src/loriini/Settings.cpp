@@ -42,6 +42,10 @@ static void numberToJson(const char *key, const String &arg, JsonObject json) {
 
 // --- CSetting
 
+bool CSetting::isOnPage(const char *path) const {
+  return web && (page && path ? !strcmp(page, path) : page == path);
+}
+
 void CSetting::formToJson(bool present, const String &arg, JsonObject json) const {
   if (!present) return;
   if (isSecret && !arg.length()) return;  // A secret left blank on the form stays as it is
@@ -322,6 +326,7 @@ CSetting& CSettings::add(CSetting *setting) {
   }
   strlcpy(setting->nvsKey, nvsKey, sizeof(setting->nvsKey));
   setting->group = currentGroup;
+  setting->page = currentPage;
   settings.push_back(setting);
 
   if (settingsLoaded) {
@@ -418,11 +423,18 @@ bool CSettings::fromJson(JsonObjectConst json, String &error) {
   return true;
 }
 
-void CSettings::printForm(Print &out) const {
+bool CSettings::hasPage(const char *page) const {
+  for (CSetting *s : settings) {
+    if (s->isOnPage(page)) return true;
+  }
+  return false;
+}
+
+void CSettings::printForm(Print &out, const char *page) const {
   bool open = false;
   const char *group = nullptr;
   for (CSetting *s : settings) {
-    if (!s->web) continue;
+    if (!s->isOnPage(page)) continue;
     if (!open || s->group != group) {
       if (open) out.print("</fieldset>\n");
       out.print("<fieldset>\n");

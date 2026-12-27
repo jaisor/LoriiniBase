@@ -30,6 +30,9 @@ void CLoriini::addModule(CModule *module) {
     return;
   }
   modules.push_back(module);
+  if (settings().getPage()) {
+    settings().page(nullptr);   // The module before left it on a page of its own
+  }
   module->addSettings(settings());
 }
 

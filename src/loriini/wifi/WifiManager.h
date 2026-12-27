@@ -94,6 +94,8 @@ private:
 
   CDevice *device;
   const std::vector<CModule*> &modules;
+  std::vector<web_page_t> pages;      // The modules' own; unchanged once the server runs
+  String pagesMenu;                   // Their menu items (HTML)
   #ifdef LORIINI_MQTT
   CMqtt mqtt;
   #endif
@@ -102,6 +104,7 @@ private:
   void connect();
   void listen();
   void startServer();
+  void collectPages();
   int8_t txPower();      // configuration.wifiPower, or lower while stepped down
   void applyTxPower();
   void scanLoop();
@@ -110,6 +113,8 @@ private:
   void handleWifi(AsyncWebServerRequest *request);
   void handleWifiScan(AsyncWebServerRequest *request);
   void handleDevice(AsyncWebServerRequest *request);
+  void handlePage(AsyncWebServerRequest *request, const web_page_t &p);
+  void handleSettingsForm(AsyncWebServerRequest *request, const char *page);   // POST; nullptr = the Device page
   #ifdef LORIINI_MQTT
   void handleMqtt(AsyncWebServerRequest *request);
   #endif
@@ -122,6 +127,7 @@ private:
 
   void printHTMLTop(CWebPage &p);
   void printHTMLBottom(CWebPage &p);
+  void printSettingsForm(CWebPage &p, const char *page);   // nullptr = the Device page
   String mqttStatusHtml();
   void sendError(AsyncWebServerRequest *request, const String &error);
 
