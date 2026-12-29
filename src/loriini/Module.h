@@ -76,8 +76,12 @@ public:
   virtual void mqttPublish(CMqtt &mqtt, bool due, bool force) {}
   // Everything there is has been published since connecting (deep sleep waits for it)
   virtual bool mqttReported() { return true; }
+  // A message on <base>/command/<command>. Hand it to the module's own task or loop(), and don't take
+  // long: nothing else is received meanwhile. A retained one comes again with every connection.
+  virtual void mqttCommand(CMqtt &mqtt, const char *command, const char *payload) {}
   // The discovery object ids the module announces now: retained discovery under the device that
-  // isn't announced is removed after connecting (devices removed while it was offline)
+  // isn't announced is removed after connecting (devices removed while it was offline). Entities other
+  // than sensors with their component in front, e.g. "button/blink".
   virtual void mqttEntities(std::function<void(const char *objectId)> f) {}
   // Fields of the device diagnostics, <base>/json
   virtual void mqttTelemetry(JsonObject json) {}

@@ -54,7 +54,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.2.0
+     https://github.com/jaisor/LoriiniBase.git#v1.3.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -91,7 +91,7 @@ Keep the registering quick: on battery the board only stays on once the power la
 |---|---|
 | Hardware, sensors, logic | A `CModule` ([Module.h](src/loriini/Module.h)): `addSettings()`, `begin(device)` once the board is up (the I2C bus on `I2C_SDA` / `I2C_SCL` included: 11 / 10 on the Waveshare board), `loop()` every iteration; web hooks `webSetup(server)` (routes), `printDashboardHtml()` (top of the status page), `printStatusHtml()` (status page), `printDeviceHtml()` (Device page), `statusJson()` (`/api`) |
 | Web pages | `webPages()` on the module returns its pages: path, title and what to print ([below](#web-pages-of-the-gadgets-own)) |
-| MQTT topics, Home Assistant entities | The module's MQTT hooks, run in the MQTT task: `mqttSample()`, `mqttConnected()`, `mqttPublish()`, `mqttReported()`, `mqttEntities()`, `mqttTelemetry()`; publish under `mqtt.topic()` and announce entities with `mqtt.publishDiscovery()` ([Mqtt.h](src/loriini/wifi/Mqtt.h)) |
+| MQTT topics, Home Assistant entities | The module's MQTT hooks, run in the MQTT task: `mqttSample()`, `mqttConnected()`, `mqttPublish()`, `mqttReported()`, `mqttCommand()`, `mqttEntities()`, `mqttTelemetry()`; publish under `mqtt.topic()` and announce entities, sensors or any other component, with `mqtt.publishDiscovery()` ([Mqtt.h](src/loriini/wifi/Mqtt.h)) |
 | Deep sleep | `keepAwake()` (a reason not to sleep yet, or nullptr) and `powerDown()` (before sleeping) on the module |
 | Settings | `settings.addInt / addBool / addText / addChoice` ([Settings.h](src/loriini/Settings.h)) in the module's `addSettings()`, or `Loriini.settings()` before `begin()`. Each points at the gadget's variable; the base loads and saves it (NVS), validates it, puts it on the Device web page (`group()` starts a fieldset), or on a page of the gadget's own (`page()`), and in `/config` export / import. `CONFIG_save()` saves after the gadget changes one itself. |
 | Pages that come and go | A `CPageGroup` ([Page.h](src/loriini/display/pages/Page.h)) with `Loriini.addPageGroup()`, e.g. one page per sensor found: when its revision moves the home screen asks it for the new list, keeps the page being shown, and deletes the pages left out |
@@ -168,7 +168,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.2.0
+  https://github.com/jaisor/LoriiniBase.git#v1.3.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =
@@ -236,10 +236,11 @@ without a reboot. Under `<base>` = `<base topic>/<device id>`:
 | `<base>/availability` | `online`, or `offline` (last will), retained |
 | `<base>/json` | Diagnostics: IP, signal, battery, memory, uptime, and the modules' fields, every minute, retained |
 | `<base>/config` | Settings JSON in (as in `/config`), applied live; WiFi changes reboot; cleared after |
+| `<base>/command/<name>` | Commands for the modules (`mqttCommand()`); not retained |
 | the modules' topics | e.g. `<base>/<sensor>/state` |
 
 With **Home Assistant discovery** on (the default) the device appears with WiFi signal, IP address and battery as
-diagnostics, and the entities its modules announce, under `homeassistant/sensor/<device name>_<device id>/`.
+diagnostics, and the entities its modules announce, under `homeassistant/<component>/<device name>_<device id>/`.
 Discovery is sent again when Home Assistant restarts (`homeassistant/status`), and 20 seconds after connecting
 whatever retained discovery no module announces any more is removed. MQTT runs in its own task on the ESP32, so a
 broker that can't be reached never stalls the screen or buttons.

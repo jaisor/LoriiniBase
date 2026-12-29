@@ -86,7 +86,15 @@ const char* CMqtt::stateText(int code) {
 }
 
 String CMqtt::discoveryTopic(const char *objectId) const {
-  return String(MQTT_DISCOVERY_PREFIX "/sensor/") + node + "/" + objectId + "/config";
+  const char *slash = strchr(objectId, '/');
+  String topic(MQTT_DISCOVERY_PREFIX "/");
+  if (slash) {
+    topic.concat(objectId, slash - objectId);
+    objectId = slash + 1;
+  } else {
+    topic += "sensor";
+  }
+  return topic + "/" + node + "/" + objectId + "/config";
 }
 
 bool CMqtt::networkUp() {
@@ -219,13 +227,14 @@ void CMqtt::connect() {
   tsConnected = millis();
   mqtt.publish(availability.c_str(), "online", true);
   mqtt.subscribe(topic("config").c_str());
+  mqtt.subscribe(topic("command/+").c_str());
   mqtt.subscribe(MQTT_DISCOVERY_PREFIX "/status");
 
   // Retained discovery under our node arrives right after subscribing; what isn't announced again
   // by MQTT_CLEANUP_MS belongs to things (or settings) that are gone, and is removed then
   stale.clear();
   collectingStale = true;
-  mqtt.subscribe(discoveryTopic("+").c_str());
+  mqtt.subscribe(discoveryTopic("+/+").c_str());
 
   announceDevice = true;
   for (CModule *m : modules) {
@@ -286,16 +295,29 @@ void CMqtt::onMessage(char *topic, uint8_t *payload, unsigned int length) {
     return;
   }
 
-  String prefix = discoveryTopic("");   // ".../<node>//config"
-  prefix.remove(prefix.length() - strlen("/config"));
   String t(topic);
-  if (t.startsWith(prefix) && t.endsWith("/config")) {
-    if (collectingStale && length > 0 && stale.size() < MQTT_STALE_MAX) {
-      String objectId = t.substring(prefix.length(), t.length() - strlen("/config"));
+  if (t.startsWith(MQTT_DISCOVERY_PREFIX "/")) {   // <prefix>/<component>/<node>/<object id>/config
+    const String middle = "/" + node + "/";
+    const int at = t.indexOf(middle);
+    if (at > 0 && t.endsWith("/config") && collectingStale && length > 0 && stale.size() < MQTT_STALE_MAX) {
+      const String component = t.substring(strlen(MQTT_DISCOVERY_PREFIX "/"), at);
+      String objectId = t.substring(at + middle.length(), t.length() - strlen("/config"));
+      if (component != "sensor") objectId = component + "/" + objectId;
       for (auto &s : stale) {
         if (s == objectId) return;
       }
       stale.push_back(objectId);
+    }
+    return;
+  }
+
+  const String commands = this->topic("command/");
+  if (t.startsWith(commands)) {
+    // Copied: the client's buffer is used again by the next publish
+    String text;
+    text.concat((const char*)payload, length);
+    for (CModule *m : modules) {
+      m->mqttCommand(*this, t.c_str() + commands.length(), text.c_str());
     }
     return;
   }
@@ -343,6 +365,19 @@ void CMqtt::publishDiscovery(const mqtt_entity_t &e, const String &stateTopic, c
   }
   #endif
 
+  addDevice(doc, entityAvailability);
+  publishJson(discoveryTopic(e.objectId), doc, true);
+}
+
+void CMqtt::publishDiscovery(const char *component, const char *objectId, const char *name, JsonDocument &doc) {
+  doc["name"] = name;
+  doc["unique_id"] = node + "_" + objectId;
+  addDevice(doc);
+  publishJson(discoveryTopic((String(component) + "/" + objectId).c_str()), doc, true);
+}
+
+// What every entity's discovery has: when it's available, and the device it belongs to
+void CMqtt::addDevice(JsonDocument &doc, const String *entityAvailability) const {
   JsonArray availability = doc["availability"].to<JsonArray>();
   availability.add<JsonObject>()["topic"] = topic("availability");
   if (entityAvailability) {
@@ -363,8 +398,6 @@ void CMqtt::publishDiscovery(const mqtt_entity_t &e, const String &stateTopic, c
   origin["name"] = LORIINI_DEVICE_NAME;
   origin["sw_version"] = CONFIG_getVersionShort();
   origin["support_url"] = LORIINI_PROJECT_URL;
-
-  publishJson(discoveryTopic(e.objectId), doc, true);
 }
 
 void CMqtt::removeDiscovery(const char *objectId) {
@@ -428,7 +461,7 @@ void CMqtt::publishTelemetry() {
 
 void CMqtt::cleanupStale() {
   collectingStale = false;
-  mqtt.unsubscribe(discoveryTopic("+").c_str());
+  mqtt.unsubscribe(discoveryTopic("+/+").c_str());
 
   std::vector<String> wanted;
   if (discovery) {

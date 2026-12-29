@@ -925,7 +925,7 @@ void CWifiManager::handleMqtt(AsyncWebServerRequest *request) {
     CSetting *s = CONFIG_settings().find(key);
     if (s) s->printField(page);
   }
-  page.printTemplate(htmlMqttBottom, base.c_str(), base.c_str(), base.c_str(), base.c_str(),
+  page.printTemplate(htmlMqttBottom, base.c_str(), base.c_str(), base.c_str(), base.c_str(), base.c_str(),
     MQTT_DISCOVERY_PREFIX, node.c_str());
   printHTMLBottom(page);
   page.send(request, "text/html; charset=UTF-8");

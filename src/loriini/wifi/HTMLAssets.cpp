@@ -348,7 +348,7 @@ const char htmlMqttTop[] PROGMEM = R"=====(
         <fieldset>
 )=====";
 
-// full base topic x4, discovery prefix, discovery node
+// full base topic x5, discovery prefix, discovery node
 const char htmlMqttBottom[] PROGMEM = R"=====(
         </fieldset>
         <button type='submit' value='Submit'>Save and reconnect</button>
@@ -359,8 +359,9 @@ const char htmlMqttBottom[] PROGMEM = R"=====(
           <code>%s/availability</code> online / offline<br/>
           <code>%s/json</code> device: IP, signal, battery, memory (every minute)<br/>
           <code>%s/config</code> configuration JSON in, the same fields as the backup file (WiFi changes reboot)<br/>
+          <code>%s/command/...</code> commands the gadget takes (its README)<br/>
           <code>%s/...</code> what the gadget publishes (its README)<br/>
-          Discovery: <code>%s/sensor/%s/&lt;entity&gt;/config</code>
+          Discovery: <code>%s/&lt;component&gt;/%s/&lt;entity&gt;/config</code>
         </small></p>
       </fieldset>
 )=====";

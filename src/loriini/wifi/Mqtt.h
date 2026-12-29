@@ -55,7 +55,8 @@ struct mqtt_entity_t {
 //   json           device diagnostics (IP, signal, battery, memory, the modules' fields), every
 //                  MQTT_TELEMETRY_MS, retained
 //   config         configuration JSON in (same fields as POST /config), applied and cleared
-// Discovery: <MQTT_DISCOVERY_PREFIX>/sensor/<node>/<entity>/config, with <node> =
+//   command/<name> for the modules (CModule::mqttCommand())
+// Discovery: <MQTT_DISCOVERY_PREFIX>/<component>/<node>/<entity>/config, with <node> =
 // LORIINI_DEVICE_NAME_<device id>; after connecting, entities no one announces any more are removed.
 class CMqtt {
 
@@ -92,7 +93,10 @@ public:
   // An entity of a state topic. availability: an extra availability topic of the entity's own (e.g. a
   // sensor that can stop answering); the entity is available while both say "online".
   void publishDiscovery(const mqtt_entity_t &e, const String &stateTopic, const String *availability = nullptr);
-  void removeDiscovery(const char *objectId);
+  // Any other Home Assistant component ("button", "number", "select", ...), its own fields in doc, e.g.
+  // command_topic. The rest is added: name, unique id, availability, device.
+  void publishDiscovery(const char *component, const char *objectId, const char *name, JsonDocument &doc);
+  void removeDiscovery(const char *objectId);   // As in CModule::mqttEntities()
 
 private:
   CDevice *device;
@@ -146,7 +150,9 @@ private:
   void checkReported();
   void onMessage(char *topic, uint8_t *payload, unsigned int length);
 
+  // objectId: a sensor's, or "<component>/<object id>"
   String discoveryTopic(const char *objectId) const;
+  void addDevice(JsonDocument &doc, const String *availability = nullptr) const;
   void forEachDeviceEntity(std::function<void(const mqtt_entity_t&)> f) const;
   void announceDiagnostics();
   void publishTelemetry();
