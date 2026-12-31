@@ -295,6 +295,9 @@ If it fails at 8.5 dBm too, check the password (the log gives its length) and th
 | `/config` | `GET` settings JSON (no WiFi password), `POST` JSON to import (all or nothing, saves and reboots) |
 | `/log` | Recent log lines (reading clears them) |
 
+The footer of every page has the firmware and base versions and a link to [jaisor.net](https://jaisor.net); `/update` is
+ElegantOTA's own page, without it.
+
 ## Factory reset
 
 Power-cycle the board 3 times, each within 2 seconds of booting, or use **Factory reset** on the Device page. It

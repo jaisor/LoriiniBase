@@ -1157,6 +1157,7 @@ void CWifiManager::printHTMLTop(CWebPage &p) {
 
 void CWifiManager::printHTMLBottom(CWebPage &p) {
   p.printTemplate(htmlBottom, CONFIG_getVersion(), CONFIG_getBaseVersion());
+  p.printStatic(htmlBottomLogo);
 }
 
 #endif

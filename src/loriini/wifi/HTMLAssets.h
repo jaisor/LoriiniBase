@@ -14,6 +14,7 @@ extern const char htmlTop[];
 extern const char htmlTopScript[];    // Plain text
 extern const char htmlHeader[];
 extern const char htmlBottom[];
+extern const char htmlBottomLogo[];   // Plain text
 extern const char htmlMain[];
 extern const char htmlMainFooter[];   // Plain text, not a template
 extern const char htmlWifi[];
