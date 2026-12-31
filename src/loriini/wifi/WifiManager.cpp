@@ -1156,7 +1156,9 @@ void CWifiManager::printHTMLTop(CWebPage &p) {
 }
 
 void CWifiManager::printHTMLBottom(CWebPage &p) {
-  p.printTemplate(htmlBottom, CONFIG_getVersion(), CONFIG_getBaseVersion());
+  const char *version = CONFIG_getVersion();
+  p.printTemplate(htmlBottom, LORIINI_PRODUCT_NAME, isdigit((unsigned char)version[0]) ? "v" : "", version,   // Not "vdev."
+    CONFIG_getBaseVersion());
   p.printStatic(htmlBottomLogo);
 }
 

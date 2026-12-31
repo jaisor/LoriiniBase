@@ -54,7 +54,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.3.0
+     https://github.com/jaisor/LoriiniBase.git#v1.4.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -157,9 +157,9 @@ include path, so the base is compiled with the same options. All optional.
 
 ### Version
 
-The firmware version is the `SEMVER` environment variable at build time (CI sets it for releases), or
-`dev.<timestamp>`. It shows on the boot screen, Settings > About, the web pages and `/api`, next to the base's
-version from `library.json`.
+The firmware version is the `SEMVER` environment variable at build time (CI sets it for releases), else
+`custom_version = 1.2.3` in the gadget's `platformio.ini` environment, else `dev.<timestamp>`. It shows on the
+boot screen, Settings > About, the web pages and `/api`, next to the base's version from `library.json`.
 
 ## OTA updates (ElegantOTA)
 
@@ -168,7 +168,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.3.0
+  https://github.com/jaisor/LoriiniBase.git#v1.4.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =
@@ -295,8 +295,8 @@ If it fails at 8.5 dBm too, check the password (the log gives its length) and th
 | `/config` | `GET` settings JSON (no WiFi password), `POST` JSON to import (all or nothing, saves and reboots) |
 | `/log` | Recent log lines (reading clears them) |
 
-The footer of every page has the firmware and base versions and a link to [jaisor.net](https://jaisor.net); `/update` is
-ElegantOTA's own page, without it.
+The footer of every page has the gadget's name (`LORIINI_PRODUCT_NAME`) and version, the base's version
+and a link to [jaisor.net](https://jaisor.net); `/update` is ElegantOTA's own page, without it.
 
 ## Factory reset
 

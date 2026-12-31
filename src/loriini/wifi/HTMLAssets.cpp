@@ -95,11 +95,11 @@ const char htmlHeader[] PROGMEM = R"=====(
     <main class="container">
 )=====";
 
-// version, base version
+// product name, "v" or nothing, firmware version, base version
 const char htmlBottom[] PROGMEM = R"=====(
     </main>
     <footer class="container">
-      <small>Version %s - Loriini Base %s</small>
+      <small>%s %s%s ▪ Built with LoriiniBase v%s</small>
 )=====";
 
 // Plain text, not a template: the rest of the page. The logo is in the page so that it takes no request of
