@@ -4,6 +4,7 @@
 #ifdef LORIINI_SCREEN
 
 #include "loriini/Device.h"
+#include "loriini/display/LoriiniMark.h"
 #include "loriini/display/UI.h"
 
 #define BOOT_TAGLINE "Loriini family of gadgets"
@@ -11,7 +12,7 @@
 void CBootScreen::draw(Arduino_GFX &gfx) {
   const int16_t cx = LCD_WIDTH / 2;
 
-  UI_drawLogo(gfx, cx, 84);
+  LoriiniMark::draw(gfx, cx, 22);
 
   UI_drawCentered(gfx, configuration.name, 128, UI_FONT_TITLE, UI_COLOR_TEXT);
   UI_drawCentered(gfx, BOOT_TAGLINE, 154, UI_FONT_SMALL, UI_COLOR_TEXT);

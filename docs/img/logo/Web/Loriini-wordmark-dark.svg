@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="630" height="192" viewBox="0 0 630 192" role="img" aria-label="Loriini">
+<title>Loriini</title>
+<g transform="translate(0 0) scale(0.75)">
+<defs><clipPath id="loriini"><path d="M50 44 C64 20 95 8 128 8 C194.274 8 248 61.726 248 128 C248 194.274 194.274 248 128 248 C87 248 51 228 29 196 C9 166 37 147 58 133 C67 127 71 122 72 115 C63 113 58 107 48 107 C34 107 27 120 25 134 C24.7 136 23 136.6 21.5 135 C12 125 8 113 8 100 C8 75 25 52 50 44 Z"/></clipPath></defs>
+<g clip-path="url(#loriini)">
+<rect x="0" y="0" width="256" height="256" rx="0" fill="#E84040"/>
+<path fill="#F87028" d="M9 147 C40 192 84 201 139 186 H260 V0 H0 Z"/>
+<path fill="#F8C828" d="M48 124 C65 163 103 173 149 156 H260 V0 H0 Z"/>
+<path fill="#3878E8" d="M72 115 C91 131 124 128 151 104 C176 82 196 59 238 59 V0 H28 Z"/>
+<path fill="#40C860" d="M70 254 C104 166 166 88 244 72 H260 V260 Z"/>
+<path fill="#E84040" d="M50 44 C79 53 90 90 72 115 L48 117 L33 143 H0 V0 Z"/>
+</g>
+<circle fill="#FFFFFF" cx="110" cy="60" r="22"/>
+<circle fill="#0A0E1C" cx="110" cy="60" r="13.5"/>
+</g>
+<g transform="translate(220 45) scale(1)">
+<path fill="#0A0E1C" d="M0 0 H22 V75 Q22 86 33 86 H62 V106 H31 Q0 106 0 75 Z"/>
+<path fill="#0A0E1C" fill-rule="evenodd" d="M107 26 a41 41 0 1 0 0 82 a41 41 0 1 0 0 -82 M107 45 a21 22 0 1 0 0 44 a21 22 0 1 0 0 -44"/>
+<path fill="#0A0E1C" d="M161 106 V64 Q161 27 198 27 H205 V47 H199 Q182 47 182 65 V106 Z"/>
+<rect x="215" y="28" width="21" height="78" rx="0" fill="#0A0E1C"/>
+<circle fill="#0A0E1C" cx="225.5" cy="6" r="12"/>
+<rect x="253" y="28" width="21" height="78" rx="0" fill="#0A0E1C"/>
+<circle fill="#0A0E1C" cx="263.5" cy="6" r="12"/>
+<path fill="#0A0E1C" d="M292 106 V63 C292 40 306 26 329 26 C352 26 366 40 366 63 V106 H345 V64 C345 52 339 45 329 45 C319 45 313 52 313 64 V106 Z"/>
+<rect x="383" y="28" width="21" height="78" rx="0" fill="#0A0E1C"/>
+<circle fill="#0A0E1C" cx="393.5" cy="6" r="12"/>
+</g>
+
+</svg>

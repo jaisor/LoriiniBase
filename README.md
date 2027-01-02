@@ -1,9 +1,12 @@
 # Loriini Base
 
 <p align="center">
-  <img src="docs/img/rainbow-lorikeet.jpg" alt="Rainbow lorikeet, one of the Loriini" width="320"><br>
-  <sub>A rainbow lorikeet, one of the Loriini (lories and lorikeets) the project is named after.
-  Photo: ClickerHappy, via <a href="https://lafeber.com/pet-birds/">Lafeber</a>.</sub>
+  <a href="docs/img/logo">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo/Web/Loriini-wordmark-white.svg">
+      <img src="docs/img/logo/Web/Loriini-wordmark-dark.svg" alt="Loriini" width="420">
+    </picture>
+  </a>
 </p>
 
 The shared firmware base of the **Loriini family of gadgets**: a PlatformIO library (Arduino-ESP32 core 3.x)
@@ -40,6 +43,7 @@ LoriiniBase/
   examples/Gadget/          a complete gadget, and the starting point for new ones
   examples/Minimal/         the plain base: Loriini.begin() / Loriini.loop(), nothing added
   examples/Life/            Conway's Game of Life, a full-screen page (one cell per pixel)
+  docs/img/logo/            the Loriini logo: SVG, PNG, favicon, 3D print
   platformio.ini            for working on the library: builds examples/Gadget from the repository root
 ```
 
@@ -54,7 +58,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.4.0
+     https://github.com/jaisor/LoriiniBase.git#v1.5.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -168,7 +172,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.4.0
+  https://github.com/jaisor/LoriiniBase.git#v1.5.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =
@@ -305,8 +309,8 @@ erases every setting in the gadget's NVS namespace.
 
 ## On-device UI
 
-The boot screen shows the Loriini logo, the device name, "Loriini family of gadgets", the version and the boot
-progress. After that, a status bar (WiFi, time, battery) sits above a carousel of pages. There are no on-screen
+The boot screen shows the Loriini [logo](#logo), the device name, "Loriini family of gadgets", the version and the
+boot progress. After that, a status bar (WiFi, time, battery) sits above a carousel of pages. There are no on-screen
 titles or button labels; the controls are the same everywhere, and the **Help** page on the device describes them:
 
 | | Browsing pages | Inside a page | Editing a value |
@@ -384,6 +388,15 @@ They differ from the LCD board in:
 
 Sensors and other I2C chips go on the SDA and SCL pads, shared with the board's own chips: 0x15, 0x18, 0x20, 0x34,
 0x51 and 0x6B are taken, and on a V1 board 0x38 too, so an AHT10 / AHT20 sensor can't be used there.
+
+## Logo
+
+<img src="docs/img/logo/Web/Loriini.svg" alt="The Loriini logo: a round rainbow lorikeet" width="96" align="right">
+
+The Loriini logo is a rainbow lorikeet in the five colors of the UI's palette. On the LCD,
+`LoriiniMark::draw(gfx, cx, top)` from [LoriiniMark.h](src/loriini/display/LoriiniMark.h) draws it at 72x72, as on
+the boot screen. The artwork (SVG, PNG, favicon, a 40mm 3D print), the colors and how to use them are in
+[docs/img/logo](docs/img/logo).
 
 ## Upgrading from the copy-the-repository base
 

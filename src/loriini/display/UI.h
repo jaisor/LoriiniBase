@@ -42,7 +42,8 @@ void UI_drawCentered(Arduino_GFX &gfx, const char *text, int16_t y, const GFXfon
   int16_t x = 0, int16_t w = LCD_WIDTH);
 uint16_t UI_textWidth(Arduino_GFX &gfx, const char *text, const GFXfont *font);
 
-// The Loriini logo: a stripe of the lorikeet's colors, centered on cx, its top at y
+// The Loriini stripe: the logo's colors in a row, centered on cx, its top at y. The bird itself is
+// LoriiniMark::draw() (LoriiniMark.h, 72x72), on the boot screen.
 #define UI_LOGO_W 120
 #define UI_LOGO_H 6
 void UI_drawLogo(Arduino_GFX &gfx, int16_t cx, int16_t y);
