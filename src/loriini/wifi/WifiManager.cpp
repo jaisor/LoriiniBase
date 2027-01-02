@@ -314,6 +314,10 @@ void CWifiManager::startServer() {
   server->on("/style.css", HTTP_GET, [](AsyncWebServerRequest *request) {
     WEB_sendStaticGz(request, "text/css; charset=UTF-8", cssPico, cssPicoSize);
   });
+  // The header's logo and the browser tab's icon: one file, so that the browser asks once and keeps it
+  server->on("/logo.svg", HTTP_GET, [](AsyncWebServerRequest *request) {
+    WEB_sendStaticGz(request, "image/svg+xml", svgLogo, svgLogoSize);
+  });
   server->on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *request){ request->send(404); });
 
   // Before /wifi, whose handler also matches the paths under it

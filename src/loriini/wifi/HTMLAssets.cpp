@@ -10,7 +10,7 @@ const char htmlTop[] PROGMEM = R"=====(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
     <link rel="stylesheet" href="style.css" />
     <title>%s - %s</title>
 )=====";
@@ -75,7 +75,7 @@ const char htmlHeader[] PROGMEM = R"=====(
       <nav>
         <ul><li>
           <hgroup>
-            <h2><a href=".">🏠%s</a></h2>
+            <h2><a href="."><img src="logo.svg" alt="" width="40" height="40"> %s</a></h2>
             <p>%s</p>
           </hgroup>
         </li></ul>

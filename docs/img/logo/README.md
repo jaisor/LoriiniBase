@@ -18,6 +18,8 @@ Allow about one eye diameter of space around the logo. For a small browser tab u
 | Lettering and pupil | #0A0E1C | UI_COLOR_BG |
 | Eye ring | #FFFFFF | White |
 
+The gadgets' web pages use [`assets/logo.svg`](../../../assets/logo.svg), a minified copy of `Web/Loriini.svg` that the build gzips into the firmware. If the artwork changes, update that copy too.
+
 ## ESP32 display
 
 [`LoriiniMark.h`](../../../src/loriini/display/LoriiniMark.h) in the library draws a 72 × 72 transparent mark in RGB565. Each row is encoded as horizontal runs. The palette and runs occupy 415 bytes before compiler alignment or drawing code. Clear the background before drawing. The top coordinate is the top of the square, and the horizontal coordinate is its center.

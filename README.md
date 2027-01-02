@@ -58,7 +58,7 @@ graph, a setting, a Help section, a status page section, an `/api` field and a w
 
    ```ini
    lib_deps =
-     https://github.com/jaisor/LoriiniBase.git#v1.5.0
+     https://github.com/jaisor/LoriiniBase.git#v1.6.0
    ```
 
    While working on the base and a gadget together, `symlink://../LoriiniBase` builds against a local copy.
@@ -172,7 +172,7 @@ neither: the base checks for the headers at compile time, so switching needs no 
 
 ```ini
 lib_deps =
-  https://github.com/jaisor/LoriiniBase.git#v1.5.0
+  https://github.com/jaisor/LoriiniBase.git#v1.6.0
   https://github.com/softt-io/ElegantOTA-Pro.git      ; ElegantOTA Pro: paid, private repository
   ; ayushsharma82/ElegantOTA@^3.1.7                   ; or the free ElegantOTA
 build_flags =
@@ -298,6 +298,10 @@ If it fails at 8.5 dBm too, check the password (the log gives its length) and th
 | `/api` | Status JSON, with the modules' fields |
 | `/config` | `GET` settings JSON (no WiFi password), `POST` JSON to import (all or nothing, saves and reboots) |
 | `/log` | Recent log lines (reading clears them) |
+
+The header of every page has the Loriini [logo](#logo), which is also the browser tab's icon: one file, `/logo.svg`,
+under 500 bytes of flash and kept by the browser for a day. For a logo of its own, a gadget serves another `/logo.svg`
+from a module's `webSetup()`: modules' routes go first.
 
 The footer of every page has the gadget's name (`LORIINI_PRODUCT_NAME`) and version, the base's version
 and a link to [jaisor.net](https://jaisor.net); `/update` is ElegantOTA's own page, without it.

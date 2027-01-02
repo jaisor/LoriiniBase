@@ -3,8 +3,8 @@
 # - writes loriini_version.h into the build directory: the gadget's firmware version (the SEMVER
 #   environment variable, else custom_version in its platformio.ini, else dev.<timestamp>) and this library's
 #   version (from library.json)
-# - writes loriini_assets.h there: assets/pico.css gzipped, as a PROGMEM array (a seventh of its size, to
-#   store and to send)
+# - writes loriini_assets.h there: assets/pico.css and assets/logo.svg gzipped, as PROGMEM arrays (the CSS
+#   is a seventh of its size, to store and to send)
 # - puts the gadget's include/ directory on the library's include path, so the library sees the
 #   gadget's loriini_config.h (PlatformIO doesn't share a project's include/ with its libraries)
 Import("env")
@@ -42,12 +42,14 @@ with open(os.path.join(gen_dir, "loriini_version.h"), "w", encoding="utf-8") as 
 
 if library_dir is None:
     raise RuntimeError("Loriini Base: library.json not found from " + os.getcwd())
-with open(os.path.join(library_dir, "assets", "pico.css"), "rb") as f:
-    css = gzip.compress(f.read().replace(b"\r\n", b"\n"), 9, mtime=0)
-assets = "#pragma once\n#include <Arduino.h>\nstatic const uint8_t cssPicoGz[] PROGMEM = {\n"
-for i in range(0, len(css), 24):
-    assets += "  " + "".join("%d," % b for b in css[i:i + 24]) + "\n"
-assets += "};\n"
+assets = "#pragma once\n#include <Arduino.h>\n"
+for name, file in (("cssPicoGz", "pico.css"), ("svgLogoGz", "logo.svg")):
+    with open(os.path.join(library_dir, "assets", file), "rb") as f:
+        data = gzip.compress(f.read().replace(b"\r\n", b"\n"), 9, mtime=0)
+    assets += "static const uint8_t %s[] PROGMEM = {\n" % name
+    for i in range(0, len(data), 24):
+        assets += "  " + "".join("%d," % b for b in data[i:i + 24]) + "\n"
+    assets += "};\n"
 with open(os.path.join(gen_dir, "loriini_assets.h"), "w", encoding="utf-8") as f:
     f.write(assets)
 

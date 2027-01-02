@@ -31,5 +31,7 @@ extern const char htmlMqttBottom[];
 
 extern const uint8_t* const cssPico;  // CSSAssets.cpp, gzipped (WEB_sendStaticGz)
 extern const size_t cssPicoSize;
+extern const uint8_t* const svgLogo;  // The same, the Loriini logo
+extern const size_t svgLogoSize;
 
 #endif
